@@ -52,30 +52,27 @@ function updateModeUi(modeStatus) {
   $("#btn-mode-server").classList.toggle("active-server", modeStatus.mode === "server");
   const elev = $("#elev-badge");
   elev.textContent = modeStatus.elevated ? "ADMIN" : "LIMITED";
-  elev.className = `pill ${modeStatus.elevated ? "ok" : "warn"}`;
+  elev.className = `mono-tag ${modeStatus.elevated ? "ok" : "warn"}`;
 }
 
 function renderTelemetry(t) {
-  $("#host-badge").innerHTML = `<span class="dot"></span>${esc(t.hostname)}`;
+  $("#host-badge").textContent = t.hostname;
   $("#stat-cpu").textContent = `${t.cpu_total_pct.toFixed(1)}%`;
   $("#stat-mem").textContent = `${(t.used_memory_bytes / 1e9).toFixed(1)} / ${(t.total_memory_bytes / 1e9).toFixed(1)} GB`;
   $("#bar-mem").style.width = `${Math.min(100, (t.used_memory_bytes / Math.max(1, t.total_memory_bytes)) * 100)}%`;
   $("#stat-net").textContent = `↓${fmtBytes(t.net_rx_bytes_per_sec)}/s · ↑${fmtBytes(t.net_tx_bytes_per_sec)}/s`;
-  $("#stat-uptime").textContent = `Uptime: ${Math.floor(t.uptime_secs / 3600)}h ${Math.floor((t.uptime_secs % 3600) / 60)}m`;
+  $("#stat-uptime").textContent = `UPTIME: ${Math.floor(t.uptime_secs / 3600)}H ${Math.floor((t.uptime_secs % 3600) / 60)}M`;
   $("#stat-os").textContent = t.os_version;
   if (t.battery) {
-    const pct = t.battery.charge_pct != null ? `${t.battery.charge_pct}%` : "AC Desktop";
-    $("#stat-power").textContent = `${t.battery.ac_online ? "AC" : "Battery"} · ${pct}`;
+    const pct = t.battery.charge_pct != null ? `${t.battery.charge_pct}%` : "DESKTOP";
+    $("#stat-power").textContent = `${t.battery.ac_online ? "AC" : "BAT"} · ${pct}`;
   }
 
   state.cpuHistory.push(t.cpu_total_pct);
   if (state.cpuHistory.length > 40) state.cpuHistory.shift();
   const denom = Math.max(1, state.cpuHistory.length - 1);
-  const pts = state.cpuHistory.map((v, i) => `${(i / denom) * 200},${42 - (v / 100) * 38}`).join(" ");
-  $("#chart-cpu").innerHTML = `
-    <defs><linearGradient id="cpuGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#38bdf8" stop-opacity="0.35"/><stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/></linearGradient></defs>
-    <polygon fill="url(#cpuGrad)" points="0,44 ${pts} 200,44" />
-    <polyline fill="none" stroke="#38bdf8" stroke-width="2" points="${pts}" />`;
+  const pts = state.cpuHistory.map((v, i) => `${(i / denom) * 200},${34 - (v / 100) * 32}`).join(" ");
+  $("#chart-cpu").innerHTML = `<polyline fill="none" stroke="#ff5c00" stroke-width="1.5" points="${pts}" />`;
 
   $("#cores-grid").innerHTML = t.cpu_cores_pct
     .map((c, i) => `<div class="core-card"><div class="core-row"><span>C${i}</span><span>${c.toFixed(0)}%</span></div><div class="mini-bar"><div class="mini-fill" style="width:${Math.min(100, c).toFixed(0)}%"></div></div></div>`)
