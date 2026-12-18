@@ -1,0 +1,42 @@
+[package]
+name = "lapserv"
+version = "0.1.0"
+edition = "2021"
+description = "Windows laptop server/user mode controller, fullscreen admin dashboard, and external MCP control plane"
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+axum = { version = "0.8", features = ["ws", "macros"] }
+tower-http = { version = "0.6", features = ["cors", "trace"] }
+rust-embed = "8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+sysinfo = "0.33"
+portable-pty = "0.8"
+clap = { version = "4", features = ["derive"] }
+tray-icon = "0.19"
+chrono = { version = "0.4", features = ["serde"] }
+rand = "0.8"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+futures-util = "0.3"
+mime_guess = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[dependencies.windows]
+version = "0.58"
+features = [
+  "Win32_Foundation",
+  "Win32_System_Power",
+  "Win32_System_Threading",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_Security",
+]
+
+[dev-dependencies]
+tempfile = "3"
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
