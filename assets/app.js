@@ -1,6 +1,8 @@
 const state = {
   token: new URLSearchParams(location.search).get("token") || "",
-  cpuHistory: [],
+  history: [], // { cpu, mem, swap, rx, tx, cores, ts }
+  maxSamples: 60,
+  hoverIdx: null,
   term: null,
   termWs: null,
   currentDir: "",
@@ -51,40 +53,200 @@ function updateModeUi(modeStatus) {
   $("#btn-mode-user").classList.toggle("active-user", modeStatus.mode === "user");
   $("#btn-mode-server").classList.toggle("active-server", modeStatus.mode === "server");
   const elev = $("#elev-badge");
-  elev.textContent = modeStatus.elevated ? "ADMIN CLEARANCE" : "LIMITED";
-  elev.className = `hud-tag ${modeStatus.elevated ? "ok" : "warn"}`;
+  elev.textContent = modeStatus.elevated ? "Admin" : "Limited";
+  elev.className = `tag ${modeStatus.elevated ? "ok" : "warn"}`;
+}
+
+function prepCanvas(canvas) {
+  if (!canvas) return null;
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  const w = Math.floor(rect.width * dpr);
+  const h = Math.floor(rect.height * dpr);
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w: rect.width, h: rect.height };
+}
+
+function drawSmoothLine(ctx, pts, color, fillAlpha) {
+  if (pts.length < 2) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length; i++) {
+    const xc = (pts[i - 1].x + pts[i].x) / 2;
+    const yc = (pts[i - 1].y + pts[i].y) / 2;
+    ctx.quadraticCurveTo(pts[i - 1].x, pts[i - 1].y, xc, yc);
+  }
+  ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.75;
+  ctx.stroke();
+
+  if (fillAlpha > 0) {
+    const last = pts[pts.length - 1];
+    const base = ctx.canvas.height / (window.devicePixelRatio || 1) - 20;
+    ctx.lineTo(last.x, base);
+    ctx.lineTo(pts[0].x, base);
+    ctx.closePath();
+    ctx.globalAlpha = fillAlpha;
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawSysChart() {
+  const c = prepCanvas($("#canvas-sys"));
+  if (!c) return;
+  const { ctx, w, h } = c;
+  const padL = 36, padR = 10, padT = 8, padB = 20;
+  const pw = w - padL - padR, ph = h - padT - padB;
+  ctx.clearRect(0, 0, w, h);
+
+  ctx.font = "10.5px 'Cascadia Code', monospace";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  for (let p = 0; p <= 100; p += 25) {
+    const y = padT + ph - (p / 100) * ph;
+    ctx.strokeStyle = "#1c1c20";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+    ctx.fillStyle = "#71717a";
+    ctx.fillText(`${p}%`, padL - 6, y);
+  }
+
+  const data = state.history;
+  if (data.length < 2) return;
+  const xFor = (i) => padL + (i / (state.maxSamples - 1)) * pw;
+  const offset = state.maxSamples - data.length;
+  const mapSeries = (key) => data.map((d, i) => ({
+    x: xFor(offset + i),
+    y: padT + ph - (Math.min(100, Math.max(0, d[key])) / 100) * ph,
+  }));
+
+  drawSmoothLine(ctx, mapSeries("swap"), "#a855f7", 0.05);
+  drawSmoothLine(ctx, mapSeries("mem"), "#10b981", 0.08);
+  drawSmoothLine(ctx, mapSeries("cpu"), "#3b82f6", 0.14);
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#52525b";
+  for (let s = 0; s <= 60; s += 15) {
+    const x = padL + ((60 - s) / 60) * pw;
+    ctx.fillText(s === 0 ? "now" : `-${s}s`, x, h - 7);
+  }
+
+  if (state.hoverIdx != null && state.hoverIdx >= 0 && state.hoverIdx < data.length) {
+    const i = state.hoverIdx;
+    const x = xFor(offset + i);
+    ctx.strokeStyle = "rgba(255,255,255,0.22)";
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + ph); ctx.stroke();
+    ctx.setLineDash([]);
+    const d = data[i];
+    const tip = $("#tooltip-sys");
+    tip.innerHTML = `CPU ${d.cpu.toFixed(1)}% · MEM ${d.mem.toFixed(1)}% · SWAP ${d.swap.toFixed(1)}%`;
+    tip.style.left = `${Math.min(w - 220, Math.max(padL, x + 8))}px`;
+    tip.style.top = `8px`;
+    tip.classList.remove("hidden");
+  }
+}
+
+function drawNetChart() {
+  const c = prepCanvas($("#canvas-net"));
+  if (!c) return;
+  const { ctx, w, h } = c;
+  const padL = 54, padR = 10, padT = 8, padB = 18;
+  const pw = w - padL - padR, ph = h - padT - padB;
+  ctx.clearRect(0, 0, w, h);
+
+  const data = state.history;
+  const maxVal = Math.max(1024 * 64, ...data.flatMap((d) => [d.rx, d.tx])) * 1.15;
+  ctx.font = "10px 'Cascadia Code', monospace";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  for (let k = 0; k <= 4; k++) {
+    const v = (maxVal * k) / 4;
+    const y = padT + ph - (k / 4) * ph;
+    ctx.strokeStyle = "#1c1c20";
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+    ctx.fillStyle = "#71717a";
+    ctx.fillText(fmtBytes(v), padL - 6, y);
+  }
+  if (data.length < 2) return;
+  const offset = state.maxSamples - data.length;
+  const mapNet = (key) => data.map((d, i) => ({
+    x: padL + ((offset + i) / (state.maxSamples - 1)) * pw,
+    y: padT + ph - (d[key] / maxVal) * ph,
+  }));
+  drawSmoothLine(ctx, mapNet("tx"), "#f59e0b", 0.08);
+  drawSmoothLine(ctx, mapNet("rx"), "#3b82f6", 0.14);
+}
+
+function drawHeatmap() {
+  const c = prepCanvas($("#canvas-heatmap"));
+  if (!c) return;
+  const { ctx, w, h } = c;
+  ctx.clearRect(0, 0, w, h);
+  const data = state.history;
+  if (!data.length || !data[0].cores?.length) return;
+  const nCores = data[0].cores.length;
+  const padL = 28, padT = 4, padB = 4;
+  const cw = (w - padL) / state.maxSamples;
+  const ch = (h - padT - padB) / nCores;
+  const offset = state.maxSamples - data.length;
+
+  ctx.font = "9.5px 'Cascadia Code', monospace";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  for (let row = 0; row < nCores; row++) {
+    ctx.fillStyle = "#71717a";
+    ctx.fillText(`C${row}`, padL - 5, padT + row * ch + ch / 2);
+    for (let col = 0; col < data.length; col++) {
+      const v = Math.min(100, data[col].cores[row] || 0);
+      let color = "#16161a";
+      if (v > 80) color = "#ef4444";
+      else if (v > 55) color = "#f59e0b";
+      else if (v > 25) color = "#3b82f6";
+      else if (v > 5) color = "#1e3a5f";
+      ctx.fillStyle = color;
+      ctx.fillRect(padL + (offset + col) * cw + 0.5, padT + row * ch + 0.5, Math.max(1, cw - 1), Math.max(1, ch - 1));
+    }
+  }
 }
 
 function renderTelemetry(t) {
   $("#host-badge").textContent = t.hostname;
   $("#stat-cpu").textContent = `${t.cpu_total_pct.toFixed(1)}%`;
-  const cpuCirc = 351.86;
-  const cpuRing = $("#ring-cpu");
-  if (cpuRing) cpuRing.style.strokeDashoffset = (cpuCirc * (1 - Math.min(100, t.cpu_total_pct) / 100)).toFixed(2);
-
-  const memPct = t.total_memory_bytes ? Math.min(100, (t.used_memory_bytes / t.total_memory_bytes) * 100) : 0;
+  const memPct = t.total_memory_bytes ? (t.used_memory_bytes / t.total_memory_bytes) * 100 : 0;
+  const swapPct = t.total_swap_bytes ? (t.used_swap_bytes / t.total_swap_bytes) * 100 : 0;
   $("#stat-mem").textContent = `${(t.used_memory_bytes / 1e9).toFixed(1)} / ${(t.total_memory_bytes / 1e9).toFixed(1)} GB`;
-  const memPctEl = $("#stat-mem-pct");
-  if (memPctEl) memPctEl.textContent = `${memPct.toFixed(0)}%`;
-  const memRing = $("#ring-mem");
-  if (memRing) memRing.style.strokeDashoffset = (cpuCirc * (1 - memPct / 100)).toFixed(2);
-
-  $("#stat-net").textContent = `↓${fmtBytes(t.net_rx_bytes_per_sec)}/s · ↑${fmtBytes(t.net_tx_bytes_per_sec)}/s`;
-  $("#stat-uptime").textContent = `UPTIME: ${Math.floor(t.uptime_secs / 3600)}H ${Math.floor((t.uptime_secs % 3600) / 60)}M`;
+  $("#stat-net").textContent = `↓${fmtBytes(t.net_rx_bytes_per_sec)}/s ↑${fmtBytes(t.net_tx_bytes_per_sec)}/s`;
+  $("#stat-uptime").textContent = `Uptime ${Math.floor(t.uptime_secs / 3600)}h ${Math.floor((t.uptime_secs % 3600) / 60)}m`;
   $("#stat-os").textContent = t.os_version;
   if (t.battery) {
     const pct = t.battery.charge_pct != null ? `${t.battery.charge_pct}%` : "AC";
-    $("#stat-power").textContent = `${t.battery.ac_online ? "AC" : "BAT"} // ${pct}`;
+    $("#stat-power").textContent = `${t.battery.ac_online ? "AC" : "Battery"} · ${pct}`;
   }
 
-  state.cpuHistory.push(t.cpu_total_pct);
-  if (state.cpuHistory.length > 48) state.cpuHistory.shift();
-  const denom = Math.max(1, state.cpuHistory.length - 1);
-  const pts = state.cpuHistory.map((v, i) => `${(i / denom) * 400},${104 - (v / 100) * 96}`).join(" ");
-  $("#chart-cpu").innerHTML = `
-    <defs><linearGradient id="oscGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#00f0ff" stop-opacity="0.32"/><stop offset="100%" stop-color="#00f0ff" stop-opacity="0"/></linearGradient></defs>
-    <polygon fill="url(#oscGrad)" points="0,110 ${pts} 400,110" />
-    <polyline fill="none" stroke="#00f0ff" stroke-width="2" points="${pts}" />`;
+  state.history.push({
+    cpu: t.cpu_total_pct,
+    mem: memPct,
+    swap: swapPct,
+    rx: t.net_rx_bytes_per_sec,
+    tx: t.net_tx_bytes_per_sec,
+    cores: t.cpu_cores_pct,
+  });
+  if (state.history.length > state.maxSamples) state.history.shift();
+
+  drawSysChart();
+  drawNetChart();
+  drawHeatmap();
 
   $("#cores-grid").innerHTML = t.cpu_cores_pct
     .map((c, i) => `<div class="core-card"><div class="core-row"><span>C${i}</span><span>${c.toFixed(0)}%</span></div><div class="mini-bar"><div class="mini-fill" style="width:${Math.min(100, c).toFixed(0)}%"></div></div></div>`)
@@ -97,6 +259,21 @@ function renderTelemetry(t) {
     })
     .join("");
 }
+
+$("#canvas-sys").addEventListener("mousemove", (ev) => {
+  const rect = ev.target.getBoundingClientRect();
+  const rel = (ev.clientX - rect.left - 36) / Math.max(1, rect.width - 46);
+  const slot = Math.round(rel * (state.maxSamples - 1));
+  const offset = state.maxSamples - state.history.length;
+  const idx = slot - offset;
+  state.hoverIdx = idx >= 0 && idx < state.history.length ? idx : null;
+  drawSysChart();
+});
+$("#canvas-sys").addEventListener("mouseleave", () => {
+  state.hoverIdx = null;
+  $("#tooltip-sys").classList.add("hidden");
+  drawSysChart();
+});
 
 function connectTelemetryWs() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
