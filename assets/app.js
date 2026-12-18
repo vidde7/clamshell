@@ -1,0 +1,359 @@
+const state = {
+  token: new URLSearchParams(location.search).get("token") || "",
+  cpuHistory: [],
+  term: null,
+  termWs: null,
+  currentDir: "",
+};
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+function toast(msg) {
+  const el = $("#toast");
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.add("hidden"), 3200);
+}
+
+async function api(path, opts = {}) {
+  const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
+  if (state.token) headers["Authorization"] = `Bearer ${state.token}`;
+  const res = await fetch(path, Object.assign({}, opts, { headers }));
+  if (res.status === 401) {
+    $("#login-overlay").classList.remove("hidden");
+    throw new Error("Unauthorized");
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+  return data;
+}
+
+function fmtBytes(b) {
+  if (!b) return "0 B";
+  const u = ["B", "KB", "MB", "GB", "TB"];
+  const i = Math.min(u.length - 1, Math.floor(Math.log(b) / Math.log(1024)));
+  return `${(b / Math.pow(1024, i)).toFixed(1)} ${u[i]}`;
+}
+
+function updateModeUi(modeStatus) {
+  const u = $("#btn-mode-user");
+  const s = $("#btn-mode-server");
+  u.classList.toggle("active-user", modeStatus.mode === "user");
+  s.classList.toggle("active-server", modeStatus.mode === "server");
+  const elev = $("#elev-badge");
+  elev.textContent = modeStatus.elevated ? "ADMIN" : "LIMITED (UNELEVATED)";
+  elev.className = `badge ${modeStatus.elevated ? "ok" : "warn"}`;
+}
+
+function renderTelemetry(t) {
+  $("#host-badge").textContent = t.hostname;
+  $("#stat-cpu").textContent = `${t.cpu_total_pct.toFixed(1)}%`;
+  $("#stat-mem").textContent = `${(t.used_memory_bytes / 1e9).toFixed(1)} / ${(t.total_memory_bytes / 1e9).toFixed(1)} GB`;
+  $("#bar-mem").style.width = `${Math.min(100, (t.used_memory_bytes / Math.max(1, t.total_memory_bytes)) * 100)}%`;
+  $("#stat-net").textContent = `↓${fmtBytes(t.net_rx_bytes_per_sec)}/s ↑${fmtBytes(t.net_tx_bytes_per_sec)}/s`;
+  $("#stat-uptime").textContent = `Uptime: ${Math.floor(t.uptime_secs / 3600)}h ${Math.floor((t.uptime_secs % 3600) / 60)}m`;
+  $("#stat-os").textContent = t.os_version;
+  if (t.battery) {
+    const pct = t.battery.charge_pct != null ? `${t.battery.charge_pct}%` : "No Battery";
+    $("#stat-power").textContent = `${t.battery.ac_online ? "AC" : "Battery"} · ${pct}`;
+  }
+
+  state.cpuHistory.push(t.cpu_total_pct);
+  if (state.cpuHistory.length > 40) state.cpuHistory.shift();
+  const pts = state.cpuHistory.map((v, i) => `${(i / 39) * 200},${46 - (v / 100) * 42}`).join(" ");
+  $("#chart-cpu").innerHTML = `<polyline fill="none" stroke="#38bdf8" stroke-width="2" points="${pts}" />`;
+
+  $("#cores-grid").innerHTML = t.cpu_cores_pct
+    .map((c, i) => `<div class="core-pill">C${i}: ${c.toFixed(0)}%</div>`)
+    .join("");
+  $("#overview-disks").innerHTML = t.disks
+    .map((d) => `<div class="core-pill" style="margin-bottom:6px">${d.mount_point} — ${fmtBytes(d.available_bytes)} free / ${fmtBytes(d.total_bytes)}</div>`)
+    .join("");
+}
+
+function connectTelemetryWs() {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const q = state.token ? `?token=${encodeURIComponent(state.token)}` : "";
+  const ws = new WebSocket(`${proto}://${location.host}/ws/telemetry${q}`);
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.telemetry) renderTelemetry(msg.telemetry);
+    if (msg.mode) updateModeUi(msg.mode);
+  };
+  ws.onclose = () => setTimeout(connectTelemetryWs, 2500);
+}
+
+async function initSession() {
+  if (state.token) {
+    await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: state.token }),
+    }).catch(() => {});
+  }
+  const st = await api("/api/status");
+  $("#login-overlay").classList.add("hidden");
+  updateModeUi(st.mode);
+  $("#mcp-policy").textContent = st.ai_policy;
+  $("#mcp-http-url").textContent = `${location.origin}/mcp`;
+  $("#mcp-snippet").textContent = JSON.stringify({
+    mcpServers: {
+      lapserv: {
+        command: "lapserv.exe",
+        args: ["mcp"],
+      },
+    },
+  }, null, 2);
+  if (st.allowed_roots?.length) state.currentDir = st.allowed_roots[0];
+  connectTelemetryWs();
+}
+
+async function loadProfile() {
+  const p = await api("/api/config/profile");
+  $("#prof-trim").value = p.apps_to_trim.join(", ");
+  $("#prof-allow").value = p.apps_allowlist.join(", ");
+  $("#prof-cpu").value = p.max_cpu_pct_ac ?? "";
+  $("#prof-suspend").checked = p.suspend_instead_of_kill;
+  $("#prof-never-sleep").checked = p.never_sleep_ac;
+  $("#prof-lid").checked = p.lid_close_do_nothing_ac;
+  $("#prof-screen-off").checked = p.screen_off_on_enter;
+}
+
+async function loadProcesses() {
+  const list = await api("/api/processes");
+  const q = $("#proc-search").value.toLowerCase();
+  $("#proc-table tbody").innerHTML = list
+    .filter((p) => !q || p.name.toLowerCase().includes(q) || String(p.pid).includes(q))
+    .slice(0, 120)
+    .map((p) => `<tr>
+      <td>${p.pid}</td><td>${p.name}</td><td>${p.cpu_pct.toFixed(1)}%</td><td>${fmtBytes(p.memory_bytes)}</td><td>${p.status}</td>
+      <td>
+        <button class="btn btn-ghost" onclick="procAct(${p.pid},'suspend')">Suspend</button>
+        <button class="btn btn-ghost" onclick="procAct(${p.pid},'resume')">Resume</button>
+        <button class="btn btn-danger" onclick="procAct(${p.pid},'kill')">Kill</button>
+      </td></tr>`).join("");
+}
+
+window.procAct = async (pid, act) => {
+  try { await api(`/api/processes/${pid}/${act}`, { method: "POST" }); toast(`${act} PID ${pid}`); loadProcesses(); }
+  catch (e) { toast(e.message); }
+};
+
+async function loadServices() {
+  const [svcs, tasks] = await Promise.all([api("/api/services"), api("/api/tasks")]);
+  const q = $("#svc-search").value.toLowerCase();
+  $("#svc-table tbody").innerHTML = svcs
+    .filter((s) => !q || s.name.toLowerCase().includes(q) || s.display_name.toLowerCase().includes(q))
+    .slice(0, 150)
+    .map((s) => `<tr><td>${s.name}</td><td>${s.display_name}</td><td>${s.state}</td>
+      <td>
+        <button class="btn btn-ghost" onclick="svcAct('${s.name}','start')">Start</button>
+        <button class="btn btn-ghost" onclick="svcAct('${s.name}','stop')">Stop</button>
+        <button class="btn btn-ghost" onclick="svcAct('${s.name}','restart')">Restart</button>
+      </td></tr>`).join("");
+  $("#task-table tbody").innerHTML = tasks
+    .map((t) => `<tr><td>${t.name}</td><td>${t.state}</td><td><button class="btn btn-ghost" onclick="runTask('${t.name}')">Run</button></td></tr>`)
+    .join("");
+}
+
+window.svcAct = async (name, action) => {
+  try { await api(`/api/services/${encodeURIComponent(name)}/control`, { method: "POST", body: JSON.stringify({ action }) }); toast(`${action} ${name}`); loadServices(); }
+  catch (e) { toast(e.message); }
+};
+window.runTask = async (name) => {
+  try { await api(`/api/tasks/${encodeURIComponent(name)}/run`, { method: "POST" }); toast(`Triggered ${name}`); }
+  catch (e) { toast(e.message); }
+};
+
+async function loadContainers() {
+  const [d, w] = await Promise.all([api("/api/docker"), api("/api/wsl")]);
+  $("#docker-list").innerHTML = !d.available
+    ? `<p class="muted">Docker CLI not detected.</p>`
+    : d.containers.map((c) => `<div class="core-pill" style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
+        <span><strong>${c.name}</strong> (${c.state})</span>
+        <span>
+          <button class="btn btn-ghost" onclick="dockerAct('${c.id}','start')">Start</button>
+          <button class="btn btn-ghost" onclick="dockerAct('${c.id}','stop')">Stop</button>
+          <button class="btn btn-ghost" onclick="dockerLogs('${c.id}')">Logs</button>
+        </span></div>`).join("");
+  $("#wsl-list").innerHTML = !w.available
+    ? `<p class="muted">WSL2 not detected.</p>`
+    : w.distros.map((x) => `<div class="core-pill" style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
+        <span><strong>${x.name}</strong> (${x.state})</span>
+        <span>
+          <button class="btn btn-ghost" onclick="wslAct('${x.name}','start')">Start</button>
+          <button class="btn btn-ghost" onclick="wslAct('${x.name}','terminate')">Stop</button>
+        </span></div>`).join("");
+}
+
+window.dockerAct = async (id, action) => {
+  try { await api(`/api/docker/${encodeURIComponent(id)}/control`, { method: "POST", body: JSON.stringify({ action }) }); loadContainers(); }
+  catch (e) { toast(e.message); }
+};
+window.dockerLogs = async (id) => {
+  const r = await api(`/api/docker/${encodeURIComponent(id)}/logs?tail=80`);
+  const box = $("#docker-logs-box");
+  box.textContent = r.logs || "(empty)";
+  box.classList.remove("hidden");
+};
+window.wslAct = async (name, action) => {
+  try { await api("/api/wsl/control", { method: "POST", body: JSON.stringify({ name, action }) }); loadContainers(); }
+  catch (e) { toast(e.message); }
+};
+
+async function loadDir(path) {
+  const target = path || state.currentDir;
+  const r = await api(`/api/files/list?path=${encodeURIComponent(target)}`);
+  state.currentDir = r.path;
+  $("#file-path").value = r.path;
+  $("#file-table tbody").innerHTML = r.entries.map((e) => `<tr>
+    <td>${e.is_dir ? "📁" : "📄"} <a href="#" onclick="openEntry('${encodeURIComponent(e.path)}',${e.is_dir});return false">${e.name}</a></td>
+    <td>${e.is_dir ? "-" : fmtBytes(e.size_bytes)}</td>
+    <td><button class="btn btn-danger" onclick="delEntry('${encodeURIComponent(e.path)}')">Del</button></td></tr>`).join("");
+}
+
+window.openEntry = async (enc, isDir) => {
+  const p = decodeURIComponent(enc);
+  if (isDir) return loadDir(p);
+  try {
+    const r = await api(`/api/files/read?path=${encodeURIComponent(p)}`);
+    $("#editor-path").textContent = p;
+    $("#editor-content").value = r.content;
+  } catch (e) { toast(e.message); }
+};
+window.delEntry = async (enc) => {
+  const p = decodeURIComponent(enc);
+  if (!confirm(`Delete ${p}?`)) return;
+  try { await api("/api/files/delete", { method: "POST", body: JSON.stringify({ path: p }) }); loadDir(state.currentDir); }
+  catch (e) { toast(e.message); }
+};
+
+async function loadNetwork() {
+  const [net, fw] = await Promise.all([api("/api/network"), api("/api/firewall")]);
+  $("#net-adapters").innerHTML = net.adapters.map((a) => `<div class="core-pill" style="margin-bottom:6px">${a.name}: ${a.ips.join(", ") || "no IP"}</div>`).join("");
+  $("#port-table tbody").innerHTML = net.listening_ports.map((p) => `<tr><td>${p.protocol}</td><td>${p.local_addr}</td><td>${p.state}</td><td>${p.pid}</td></tr>`).join("");
+  $("#fw-table tbody").innerHTML = fw.map((r) => `<tr><td>${r.name}</td><td>${r.direction}</td><td>${r.enabled}</td>
+    <td><button class="btn btn-ghost" onclick="fwToggle('${encodeURIComponent(r.name)}',${!r.enabled})">${r.enabled ? "Disable" : "Enable"}</button></td></tr>`).join("");
+}
+window.fwToggle = async (enc, enabled) => {
+  try { await api("/api/firewall/toggle", { method: "POST", body: JSON.stringify({ name: decodeURIComponent(enc), enabled }) }); loadNetwork(); }
+  catch (e) { toast(e.message); }
+};
+
+async function loadLogs() {
+  const ch = $("#log-channel").value;
+  const [ev, aud] = await Promise.all([api(`/api/logs/events?channel=${ch}&limit=40`), api("/api/logs/audit?limit=60")]);
+  $("#event-logs").innerHTML = ev.map((e) => `<div class="log-item">[${e.level}] ${e.provider}: ${e.message.slice(0, 220)}</div>`).join("");
+  $("#audit-logs").innerHTML = aud.reverse().map((a) => `<div class="log-item">${a.timestamp} · ${a.actor} · ${a.action} (${a.detail})</div>`).join("");
+}
+
+function connectTerminal() {
+  if (state.termWs) state.termWs.close();
+  if (!state.term) {
+    state.term = new window.Terminal({ cursorBlink: true, fontSize: 13, theme: { background: "#000000" } });
+    const fit = new window.FitAddon.FitAddon();
+    state.term.loadAddon(fit);
+    state.term.open($("#xterm-container"));
+    fit.fit();
+    state.term._fit = fit;
+    state.term.onData((d) => state.termWs?.readyState === 1 && state.termWs.send(d));
+    window.addEventListener("resize", () => state.term?._fit?.fit());
+  }
+  state.term.clear();
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const shell = $("#term-shell").value;
+  const q = `shell=${shell}${state.token ? `&token=${encodeURIComponent(state.token)}` : ""}`;
+  state.termWs = new WebSocket(`${proto}://${location.host}/ws/terminal?${q}`);
+  state.termWs.onmessage = (ev) => state.term.write(ev.data);
+}
+
+$$(".nav-item").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    $$(".nav-item").forEach((b) => b.classList.remove("active"));
+    $$(".tab-panel").forEach((p) => p.classList.remove("active"));
+    btn.classList.add("active");
+    $(`#tab-${btn.dataset.tab}`).classList.add("active");
+    const t = btn.dataset.tab;
+    if (t === "profiles") loadProfile();
+    if (t === "processes") loadProcesses();
+    if (t === "services") loadServices();
+    if (t === "containers") loadContainers();
+    if (t === "storage") loadDir();
+    if (t === "network") loadNetwork();
+    if (t === "logs") loadLogs();
+    if (t === "terminal" && !state.termWs) connectTerminal();
+  });
+});
+
+$("#btn-mode-server").onclick = async () => {
+  try { updateModeUi(await api("/api/mode", { method: "POST", body: JSON.stringify({ mode: "server" }) })); toast("Switched to SERVER MODE"); }
+  catch (e) { toast(e.message); }
+};
+$("#btn-mode-user").onclick = async () => {
+  try { updateModeUi(await api("/api/mode", { method: "POST", body: JSON.stringify({ mode: "user" }) })); toast("Switched to USER MODE"); }
+  catch (e) { toast(e.message); }
+};
+$$("[data-power]").forEach((b) => {
+  b.onclick = async () => {
+    const act = b.dataset.power;
+    if ((act === "reboot" || act === "shutdown") && !confirm(`Confirm ${act}?`)) return;
+    try { await api(`/api/power/${act}`, { method: "POST" }); toast(`Triggered ${act}`); }
+    catch (e) { toast(e.message); }
+  };
+});
+$("#btn-fullscreen").onclick = () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+  else document.exitFullscreen();
+};
+$("#login-btn").onclick = async () => {
+  state.token = $("#login-token").value.trim();
+  try { await initSession(); }
+  catch (e) { $("#login-error").textContent = e.message; }
+};
+$("#btn-save-profile").onclick = async () => {
+  const splitCsv = (v) => v.split(",").map((s) => s.trim()).filter(Boolean);
+  const cpu = $("#prof-cpu").value ? Number($("#prof-cpu").value) : null;
+  await api("/api/config/profile", {
+    method: "POST",
+    body: JSON.stringify({
+      apps_to_trim: splitCsv($("#prof-trim").value),
+      apps_allowlist: splitCsv($("#prof-allow").value),
+      suspend_instead_of_kill: $("#prof-suspend").checked,
+      services_to_start: [],
+      containers_to_start: [],
+      screen_off_on_enter: $("#prof-screen-off").checked,
+      never_sleep_ac: $("#prof-never-sleep").checked,
+      lid_close_do_nothing_ac: $("#prof-lid").checked,
+      max_cpu_pct_ac: cpu,
+    }),
+  });
+  toast("Profile saved");
+};
+$("#btn-trim-now").onclick = async () => {
+  const r = await api("/api/processes/trim", { method: "POST" });
+  toast(`Trimmed ${r.targeted_pids.length} apps`);
+  loadProcesses();
+};
+$("#btn-refresh-procs").onclick = loadProcesses;
+$("#proc-search").oninput = loadProcesses;
+$("#btn-refresh-svcs").onclick = loadServices;
+$("#svc-search").oninput = loadServices;
+$("#btn-refresh-cw").onclick = loadContainers;
+$("#btn-wsl-shutdown").onclick = () => wslAct("", "shutdown_all");
+$("#btn-file-go").onclick = () => loadDir($("#file-path").value);
+$("#btn-file-up").onclick = () => {
+  const parts = state.currentDir.replace(/\\+$/, "").split("\\");
+  if (parts.length > 1) { parts.pop(); loadDir(parts.join("\\") || "\\"); }
+};
+$("#btn-file-save").onclick = async () => {
+  const p = $("#editor-path").textContent;
+  await api("/api/files/write", { method: "POST", body: JSON.stringify({ path: p, content: $("#editor-content").value }) });
+  toast("File saved");
+};
+$("#btn-refresh-net").onclick = loadNetwork;
+$("#btn-refresh-logs").onclick = loadLogs;
+$("#btn-term-connect").onclick = connectTerminal;
+
+initSession().catch(() => {});

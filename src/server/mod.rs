@@ -160,4 +160,13 @@ mod tests {
             .unwrap();
         assert_eq!(resp.status(), StatusCode::FORBIDDEN);
     }
+
+    #[test]
+    fn test_embedded_assets_present() {
+        assert!(Assets::get("index.html").is_some());
+        assert!(Assets::get("styles.css").is_some());
+        assert!(Assets::get("app.js").is_some());
+        assert!(Assets::get("vendor/xterm.js").is_some());
+        assert!(Assets::get("vendor/xterm.css").is_some());
+    }
 }
