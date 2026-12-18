@@ -70,6 +70,12 @@ pub fn build_app_router(ctx: Arc<AppContext>) -> Router {
         .route("/api/config/profile", get(get_profile).post(post_profile))
         .route("/ws/telemetry", get(ws_telemetry))
         .route("/ws/terminal", get(ws_terminal))
+        .route(
+            "/mcp",
+            post(crate::mcp::mcp_http_post)
+                .get(crate::mcp::mcp_http_get)
+                .delete(crate::mcp::mcp_http_delete),
+        )
         .layer(middleware::from_fn_with_state(ctx.clone(), require_auth));
 
     Router::new()
