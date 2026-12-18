@@ -3,17 +3,21 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>LAPSERV // CONTROL</title>
+  <title>LAPSERV // REACTOR CONTROL</title>
   <link rel="stylesheet" href="/vendor/xterm.css" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <div class="hud-grid-bg"></div>
+  <div class="hud-scanlines"></div>
+
   <div id="login-overlay" class="overlay hidden">
-    <div class="login-card">
-      <div class="login-title">LAPSERV // AUTH</div>
+    <div class="login-card hud-frame">
+      <div class="hazard-bar"><span>SECURITY CLEARANCE REQUIRED</span></div>
+      <div class="login-title">LAPSERV // CORE AUTH</div>
       <p class="muted">Enter admin Bearer token (<code>lapserv token</code> or <code>config.toml</code>).</p>
-      <input id="login-token" type="password" placeholder="TOKEN..." autocomplete="off" />
-      <button id="login-btn" class="btn btn-primary full-w">AUTHENTICATE</button>
+      <input id="login-token" type="password" placeholder="CLEARANCE TOKEN..." autocomplete="off" />
+      <button id="login-btn" class="btn btn-reactor full-w">ENGAGE CONTROL PLANE</button>
       <div id="login-error" class="error-text"></div>
     </div>
   </div>
@@ -21,108 +25,144 @@
   <div class="app-shell">
     <header class="topbar">
       <div class="topbar-left">
-        <span class="brand">LAPSERV</span>
-        <span class="sep">/</span>
-        <span id="host-badge" class="mono-tag">--</span>
-        <span id="elev-badge" class="mono-tag">--</span>
+        <div class="reactor-emblem">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <circle cx="12" cy="12" r="9" stroke-dasharray="4 2"/>
+            <circle cx="12" cy="12" r="3" fill="currentColor"/>
+            <path d="M12 3v4M12 17v4M3 12h4M17 12h4"/>
+          </svg>
+        </div>
+        <div class="brand-block">
+          <span class="brand">LAPSERV // CORE-01</span>
+          <span class="brand-sub">THERMAL &amp; DAEMON CONTAINMENT</span>
+        </div>
+        <span id="host-badge" class="hud-tag">--</span>
+        <span id="elev-badge" class="hud-tag">--</span>
       </div>
 
       <div class="topbar-center">
         <div class="mode-switch" role="group" aria-label="Operating Mode">
-          <button id="btn-mode-user" class="mode-btn">USER MODE</button>
-          <button id="btn-mode-server" class="mode-btn">SERVER MODE</button>
+          <button id="btn-mode-user" class="mode-btn">
+            <span class="led"></span>STANDBY // USER
+          </button>
+          <button id="btn-mode-server" class="mode-btn">
+            <span class="led"></span>CRITICAL // SERVER
+          </button>
         </div>
       </div>
 
       <div class="topbar-right">
         <div class="power-strip">
-          <button class="btn btn-flat" data-power="screen_off">SCR OFF</button>
+          <button class="btn btn-flat" data-power="screen_off">DARKEN</button>
           <button class="btn btn-flat" data-power="lock">LOCK</button>
-          <button class="btn btn-flat" data-power="sleep">SLEEP</button>
+          <button class="btn btn-flat" data-power="sleep">STASIS</button>
           <button class="btn btn-flat text-warn" data-power="reboot">REBOOT</button>
-          <button class="btn btn-flat text-danger" data-power="shutdown">SHUTDOWN</button>
+          <button class="btn btn-flat text-danger" data-power="shutdown">SCRAM</button>
         </div>
-        <button id="btn-fullscreen" class="btn btn-outline">F11</button>
+        <button id="btn-fullscreen" class="btn btn-cyan">MAX HUD</button>
       </div>
     </header>
 
     <div class="workspace">
       <nav class="sidebar">
-        <div class="nav-sec">SYSTEM</div>
-        <button class="nav-item active" data-tab="overview"><span class="idx">01</span>OVERVIEW</button>
-        <button class="nav-item" data-tab="processes"><span class="idx">02</span>PROCESSES</button>
-        <button class="nav-item" data-tab="services"><span class="idx">03</span>SERVICES &amp; TASKS</button>
-        <button class="nav-item" data-tab="containers"><span class="idx">04</span>DOCKER &amp; WSL2</button>
+        <div class="nav-sec">REACTOR // TELEMETRY</div>
+        <button class="nav-item active" data-tab="overview"><span class="idx">01</span>CORE OVERVIEW</button>
+        <button class="nav-item" data-tab="processes"><span class="idx">02</span>PROCESS MATRIX</button>
+        <button class="nav-item" data-tab="services"><span class="idx">03</span>DAEMONS &amp; TASKS</button>
+        <button class="nav-item" data-tab="containers"><span class="idx">04</span>CONTAINMENT</button>
 
-        <div class="nav-sec">HOST</div>
-        <button class="nav-item" data-tab="storage"><span class="idx">05</span>STORAGE &amp; FILES</button>
-        <button class="nav-item" data-tab="network"><span class="idx">06</span>NETWORK &amp; FW</button>
-        <button class="nav-item" data-tab="terminal"><span class="idx">07</span>TERMINAL</button>
+        <div class="nav-sec">SUBSYSTEMS</div>
+        <button class="nav-item" data-tab="storage"><span class="idx">05</span>VAULT &amp; FILES</button>
+        <button class="nav-item" data-tab="network"><span class="idx">06</span>NET &amp; FIREWALL</button>
+        <button class="nav-item" data-tab="terminal"><span class="idx">07</span>COMMAND SHELL</button>
 
-        <div class="nav-sec">CONTROL</div>
-        <button class="nav-item" data-tab="profiles"><span class="idx">08</span>MODE PROFILE</button>
-        <button class="nav-item" data-tab="logs"><span class="idx">09</span>LOGS &amp; AUDIT</button>
-        <button class="nav-item" data-tab="mcp"><span class="idx">10</span>MCP / API</button>
+        <div class="nav-sec">PROTOCOLS</div>
+        <button class="nav-item" data-tab="profiles"><span class="idx">08</span>MODE PROTOCOL</button>
+        <button class="nav-item" data-tab="logs"><span class="idx">09</span>BLACKBOX LOGS</button>
+        <button class="nav-item" data-tab="mcp"><span class="idx">10</span>EXTERNAL AI / MCP</button>
       </nav>
 
       <main class="content">
         <section id="tab-overview" class="tab-panel active">
-          <div class="rack-grid-4">
-            <div class="cell">
-              <div class="cell-label">CPU UTILIZATION</div>
-              <div id="stat-cpu" class="cell-value">--%</div>
-              <svg id="chart-cpu" class="sparkline" viewBox="0 0 200 36" preserveAspectRatio="none"></svg>
+          <div class="hud-hero-grid">
+            <div class="hud-frame gauge-panel">
+              <div class="panel-tag">REACTOR CORE // CPU</div>
+              <div class="gauge-wrap">
+                <svg class="reactor-svg" viewBox="0 0 160 160">
+                  <circle class="ring-spin" cx="80" cy="80" r="72" />
+                  <circle class="ring-bg" cx="80" cy="80" r="56" />
+                  <circle id="ring-cpu" class="ring-fg" cx="80" cy="80" r="56" stroke-dasharray="351.86" stroke-dashoffset="351.86" />
+                </svg>
+                <div class="gauge-center">
+                  <div id="stat-cpu" class="gauge-val">--%</div>
+                  <div class="gauge-sub">CORE LOAD</div>
+                </div>
+              </div>
             </div>
-            <div class="cell">
-              <div class="cell-label">MEMORY ALLOC</div>
-              <div id="stat-mem" class="cell-value">-- / -- GB</div>
-              <div class="bar-track"><div id="bar-mem" class="bar-fill"></div></div>
+
+            <div class="hud-frame gauge-panel">
+              <div class="panel-tag">CONTAINMENT // MEMORY</div>
+              <div class="gauge-wrap">
+                <svg class="reactor-svg" viewBox="0 0 160 160">
+                  <circle class="ring-spin-rev" cx="80" cy="80" r="72" />
+                  <circle class="ring-bg" cx="80" cy="80" r="56" />
+                  <circle id="ring-mem" class="ring-fg ring-amber" cx="80" cy="80" r="56" stroke-dasharray="351.86" stroke-dashoffset="351.86" />
+                </svg>
+                <div class="gauge-center">
+                  <div id="stat-mem-pct" class="gauge-val">--%</div>
+                  <div id="stat-mem" class="gauge-sub">-- / -- GB</div>
+                </div>
+              </div>
+              <div class="bar-track hidden"><div id="bar-mem" class="bar-fill"></div></div>
             </div>
-            <div class="cell">
-              <div class="cell-label">NET THROUGHPUT</div>
-              <div id="stat-net" class="cell-value cell-value-sm">-- / --</div>
-              <div id="stat-uptime" class="cell-sub">UPTIME: --</div>
-            </div>
-            <div class="cell">
-              <div class="cell-label">POWER &amp; OS</div>
-              <div id="stat-power" class="cell-value cell-value-sm">--</div>
-              <div id="stat-os" class="cell-sub truncate">--</div>
+
+            <div class="hud-frame scope-panel">
+              <div class="panel-tag-row">
+                <span class="panel-tag">OSCILLOSCOPE // CPU WAVEFORM</span>
+                <span id="stat-uptime" class="hud-tag">UPTIME: --</span>
+              </div>
+              <svg id="chart-cpu" class="oscilloscope" viewBox="0 0 400 110" preserveAspectRatio="none"></svg>
+              <div class="scope-footer">
+                <div><span class="muted">NET I/O:</span> <strong id="stat-net" class="mono-amber">-- / --</strong></div>
+                <div><span class="muted">POWER:</span> <strong id="stat-power" class="mono-cyan">--</strong></div>
+                <div class="truncate"><span class="muted">OS:</span> <span id="stat-os">--</span></div>
+              </div>
             </div>
           </div>
 
-          <div class="rack-grid-2 mt-1">
-            <div class="cell">
-              <div class="cell-head"><span>LOGICAL CORES</span></div>
+          <div class="split-2 mt">
+            <div class="hud-frame">
+              <div class="cell-head"><span>LOGICAL CORE ARRAY</span><span class="hud-tag">LIVE</span></div>
               <div id="cores-grid" class="cores-grid"></div>
             </div>
-            <div class="cell">
-              <div class="cell-head"><span>STORAGE VOLUMES</span></div>
+            <div class="hud-frame">
+              <div class="cell-head"><span>STORAGE CONTAINMENT UNITS</span><span class="hud-tag">NVME / NTFS</span></div>
               <div id="overview-disks" class="disk-list"></div>
             </div>
           </div>
         </section>
 
         <section id="tab-profiles" class="tab-panel">
-          <div class="cell">
+          <div class="hud-frame">
             <div class="cell-head">
-              <span>SERVER MODE PROFILE</span>
-              <button id="btn-save-profile" class="btn btn-primary">SAVE PROFILE</button>
+              <span>SERVER MODE CONTAINMENT PROTOCOL</span>
+              <button id="btn-save-profile" class="btn btn-reactor">COMMIT PROTOCOL</button>
             </div>
             <div class="form-grid mt">
-              <label>APPS TO TRIM (CSV)
+              <label>APPS TO TERMINATE / SUSPEND (CSV)
                 <textarea id="prof-trim" rows="3"></textarea>
               </label>
-              <label>APPS ALLOWLIST (CSV)
+              <label>PROTECTED ALLOWLIST (CSV)
                 <textarea id="prof-allow" rows="3"></textarea>
               </label>
-              <label>MAX CPU % ON AC (10-100)
+              <label>MAX CPU THROTTLE % ON AC (10-100)
                 <input id="prof-cpu" type="number" min="10" max="100" placeholder="100" />
               </label>
               <div class="checkboxes">
-                <label><input id="prof-suspend" type="checkbox" /> Suspend processes instead of killing (resumes in User Mode)</label>
-                <label><input id="prof-never-sleep" type="checkbox" /> Never sleep on AC power</label>
+                <label><input id="prof-suspend" type="checkbox" /> Suspend processes instead of terminating (auto-resumes in User Mode)</label>
+                <label><input id="prof-never-sleep" type="checkbox" /> Disable sleep on AC power</label>
                 <label><input id="prof-lid" type="checkbox" /> Lid close = Do Nothing on AC power</label>
-                <label><input id="prof-screen-off" type="checkbox" /> Turn display off when entering Server Mode</label>
+                <label><input id="prof-screen-off" type="checkbox" /> Darken display when entering Server Mode</label>
               </div>
             </div>
           </div>
@@ -130,51 +170,51 @@
 
         <section id="tab-processes" class="tab-panel">
           <div class="toolbar">
-            <input id="proc-search" type="search" placeholder="FILTER PROCESS OR PID..." />
+            <input id="proc-search" type="search" placeholder="SCAN PROCESS OR PID..." />
             <div class="spacer"></div>
-            <button id="btn-trim-now" class="btn btn-warn">TRIM USER APPS</button>
-            <button id="btn-refresh-procs" class="btn btn-outline">REFRESH</button>
+            <button id="btn-trim-now" class="btn btn-hazard">PURGE USER BLOAT</button>
+            <button id="btn-refresh-procs" class="btn btn-cyan">RESCAN</button>
           </div>
-          <div class="table-wrap"><table id="proc-table"><thead><tr><th>PID</th><th>PROCESS</th><th>CPU</th><th>MEMORY</th><th>STATUS</th><th class="text-right">ACTIONS</th></tr></thead><tbody></tbody></table></div>
+          <div class="table-wrap hud-frame-thin"><table id="proc-table"><thead><tr><th>PID</th><th>PROCESS</th><th>CPU</th><th>MEMORY</th><th>STATUS</th><th class="text-right">OVERRIDE</th></tr></thead><tbody></tbody></table></div>
         </section>
 
         <section id="tab-services" class="tab-panel">
           <div class="toolbar">
-            <input id="svc-search" type="search" placeholder="FILTER WINDOWS SERVICES..." />
+            <input id="svc-search" type="search" placeholder="SCAN WINDOWS DAEMONS..." />
             <div class="spacer"></div>
-            <button id="btn-refresh-svcs" class="btn btn-outline">REFRESH</button>
+            <button id="btn-refresh-svcs" class="btn btn-cyan">RESCAN</button>
           </div>
           <div class="split-2">
-            <div class="table-wrap"><table id="svc-table"><thead><tr><th>SERVICE</th><th>DISPLAY NAME</th><th>STATE</th><th class="text-right">ACTIONS</th></tr></thead><tbody></tbody></table></div>
-            <div class="table-wrap"><table id="task-table"><thead><tr><th>SCHEDULED TASK</th><th>STATE</th><th class="text-right">ACTION</th></tr></thead><tbody></tbody></table></div>
+            <div class="table-wrap hud-frame-thin"><table id="svc-table"><thead><tr><th>SERVICE</th><th>DISPLAY NAME</th><th>STATE</th><th class="text-right">CONTROL</th></tr></thead><tbody></tbody></table></div>
+            <div class="table-wrap hud-frame-thin"><table id="task-table"><thead><tr><th>SCHEDULED TASK</th><th>STATE</th><th class="text-right">EXEC</th></tr></thead><tbody></tbody></table></div>
           </div>
         </section>
 
         <section id="tab-containers" class="tab-panel">
           <div class="toolbar">
-            <button id="btn-refresh-cw" class="btn btn-outline">REFRESH</button>
+            <button id="btn-refresh-cw" class="btn btn-cyan">SCAN CONTAINERS</button>
             <div class="spacer"></div>
-            <button id="btn-wsl-shutdown" class="btn btn-warn">WSL SHUTDOWN ALL</button>
+            <button id="btn-wsl-shutdown" class="btn btn-hazard">WSL EMERGENCY SHUTDOWN</button>
           </div>
-          <div class="rack-grid-2">
-            <div class="cell"><div class="cell-head"><span>DOCKER CONTAINERS</span></div><div id="docker-list"></div></div>
-            <div class="cell"><div class="cell-head"><span>WSL2 DISTRIBUTIONS</span></div><div id="wsl-list"></div></div>
+          <div class="split-2">
+            <div class="hud-frame"><div class="cell-head"><span>DOCKER CONTAINERS</span></div><div id="docker-list"></div></div>
+            <div class="hud-frame"><div class="cell-head"><span>WSL2 KERNELS</span></div><div id="wsl-list"></div></div>
           </div>
           <pre id="docker-logs-box" class="log-box hidden mt"></pre>
         </section>
 
         <section id="tab-storage" class="tab-panel">
           <div class="toolbar">
-            <input id="file-path" type="text" class="flex-1" placeholder="PATH..." />
-            <button id="btn-file-go" class="btn btn-primary">OPEN</button>
-            <button id="btn-file-up" class="btn btn-outline">UP</button>
+            <input id="file-path" type="text" class="flex-1" placeholder="VAULT PATH..." />
+            <button id="btn-file-go" class="btn btn-reactor">MOUNT</button>
+            <button id="btn-file-up" class="btn btn-cyan">UP</button>
           </div>
           <div class="split-2">
-            <div class="table-wrap"><table id="file-table"><thead><tr><th>ENTRY</th><th>SIZE</th><th class="text-right">DEL</th></tr></thead><tbody></tbody></table></div>
-            <div class="cell editor-card">
+            <div class="table-wrap hud-frame-thin"><table id="file-table"><thead><tr><th>ENTRY</th><th>SIZE</th><th class="text-right">PURGE</th></tr></thead><tbody></tbody></table></div>
+            <div class="hud-frame editor-card">
               <div class="cell-head">
-                <span id="editor-path" class="truncate">NO FILE SELECTED</span>
-                <button id="btn-file-save" class="btn btn-primary">SAVE</button>
+                <span id="editor-path" class="truncate">NO FILE MOUNTED</span>
+                <button id="btn-file-save" class="btn btn-reactor">WRITE FILE</button>
               </div>
               <textarea id="editor-content" class="code-editor mt" rows="20"></textarea>
             </div>
@@ -183,17 +223,17 @@
 
         <section id="tab-network" class="tab-panel">
           <div class="toolbar">
-            <button id="btn-refresh-net" class="btn btn-outline">REFRESH</button>
+            <button id="btn-refresh-net" class="btn btn-cyan">SCAN INTERFACES</button>
           </div>
           <div class="split-2">
-            <div class="cell">
-              <div class="cell-head"><span>ADAPTERS &amp; LISTENING PORTS</span></div>
+            <div class="hud-frame">
+              <div class="cell-head"><span>INTERFACES &amp; ACTIVE PORTS</span></div>
               <div id="net-adapters" class="adapter-list"></div>
               <div class="table-wrap mt"><table id="port-table"><thead><tr><th>PROTO</th><th>LOCAL</th><th>STATE</th><th>PID</th></tr></thead><tbody></tbody></table></div>
             </div>
-            <div class="cell">
-              <div class="cell-head"><span>WINDOWS FIREWALL</span></div>
-              <div class="table-wrap"><table id="fw-table"><thead><tr><th>RULE</th><th>DIR</th><th>ON</th><th class="text-right">ACTION</th></tr></thead><tbody></tbody></table></div>
+            <div class="hud-frame">
+              <div class="cell-head"><span>FIREWALL MATRIX</span></div>
+              <div class="table-wrap"><table id="fw-table"><thead><tr><th>RULE</th><th>DIR</th><th>STATE</th><th class="text-right">TOGGLE</th></tr></thead><tbody></tbody></table></div>
             </div>
           </div>
         </section>
@@ -204,9 +244,9 @@
               <option value="powershell">POWERSHELL</option>
               <option value="cmd">CMD</option>
             </select>
-            <button id="btn-term-connect" class="btn btn-primary">NEW SESSION</button>
+            <button id="btn-term-connect" class="btn btn-reactor">INITIALIZE LINK</button>
           </div>
-          <div id="xterm-container" class="xterm-box"></div>
+          <div id="xterm-container" class="xterm-box hud-frame-thin"></div>
         </section>
 
         <section id="tab-logs" class="tab-panel">
@@ -215,24 +255,24 @@
               <option value="System">WINDOWS SYSTEM</option>
               <option value="Application">WINDOWS APPLICATION</option>
             </select>
-            <button id="btn-refresh-logs" class="btn btn-outline">REFRESH</button>
+            <button id="btn-refresh-logs" class="btn btn-cyan">PULL LOGS</button>
           </div>
           <div class="split-2">
-            <div class="cell"><div class="cell-head"><span>EVENT LOG</span></div><div id="event-logs" class="log-list"></div></div>
-            <div class="cell"><div class="cell-head"><span>AUDIT LOG</span></div><div id="audit-logs" class="log-list"></div></div>
+            <div class="hud-frame"><div class="cell-head"><span>WINDOWS EVENT STREAM</span></div><div id="event-logs" class="log-list"></div></div>
+            <div class="hud-frame"><div class="cell-head"><span>LAPSERV BLACKBOX AUDIT</span></div><div id="audit-logs" class="log-list"></div></div>
           </div>
         </section>
 
         <section id="tab-mcp" class="tab-panel">
-          <div class="cell">
-            <div class="cell-head"><span>EXTERNAL AI CONTROL // MCP &amp; OPENAPI</span></div>
-            <p class="muted">Zero internal AI. Connect Gemini CLI or external MCP clients with <code>mcp_token</code>.</p>
+          <div class="hud-frame">
+            <div class="cell-head"><span>EXTERNAL AI UPLINK // MCP &amp; OPENAPI</span></div>
+            <p class="muted">Zero internal AI. Connect Gemini CLI or external MCP agents with <code>mcp_token</code>.</p>
             <div class="kv-grid mt">
-              <div class="kv-row"><span class="muted">AI POLICY</span><span id="mcp-policy" class="mono-tag">--</span></div>
+              <div class="kv-row"><span class="muted">AI POLICY</span><span id="mcp-policy" class="hud-tag">--</span></div>
               <div class="kv-row"><span class="muted">STREAMABLE HTTP</span><code id="mcp-http-url">--</code></div>
               <div class="kv-row"><span class="muted">OPENAPI SPEC</span><a href="/openapi.json" target="_blank">/openapi.json</a></div>
             </div>
-            <div class="cell-label mt">STDIO CONFIG</div>
+            <div class="panel-tag mt">STDIO UPLINK CONFIG</div>
             <pre id="mcp-snippet" class="log-box mt"></pre>
           </div>
         </section>

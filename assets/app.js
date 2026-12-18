@@ -51,28 +51,40 @@ function updateModeUi(modeStatus) {
   $("#btn-mode-user").classList.toggle("active-user", modeStatus.mode === "user");
   $("#btn-mode-server").classList.toggle("active-server", modeStatus.mode === "server");
   const elev = $("#elev-badge");
-  elev.textContent = modeStatus.elevated ? "ADMIN" : "LIMITED";
-  elev.className = `mono-tag ${modeStatus.elevated ? "ok" : "warn"}`;
+  elev.textContent = modeStatus.elevated ? "ADMIN CLEARANCE" : "LIMITED";
+  elev.className = `hud-tag ${modeStatus.elevated ? "ok" : "warn"}`;
 }
 
 function renderTelemetry(t) {
   $("#host-badge").textContent = t.hostname;
   $("#stat-cpu").textContent = `${t.cpu_total_pct.toFixed(1)}%`;
+  const cpuCirc = 351.86;
+  const cpuRing = $("#ring-cpu");
+  if (cpuRing) cpuRing.style.strokeDashoffset = (cpuCirc * (1 - Math.min(100, t.cpu_total_pct) / 100)).toFixed(2);
+
+  const memPct = t.total_memory_bytes ? Math.min(100, (t.used_memory_bytes / t.total_memory_bytes) * 100) : 0;
   $("#stat-mem").textContent = `${(t.used_memory_bytes / 1e9).toFixed(1)} / ${(t.total_memory_bytes / 1e9).toFixed(1)} GB`;
-  $("#bar-mem").style.width = `${Math.min(100, (t.used_memory_bytes / Math.max(1, t.total_memory_bytes)) * 100)}%`;
+  const memPctEl = $("#stat-mem-pct");
+  if (memPctEl) memPctEl.textContent = `${memPct.toFixed(0)}%`;
+  const memRing = $("#ring-mem");
+  if (memRing) memRing.style.strokeDashoffset = (cpuCirc * (1 - memPct / 100)).toFixed(2);
+
   $("#stat-net").textContent = `↓${fmtBytes(t.net_rx_bytes_per_sec)}/s · ↑${fmtBytes(t.net_tx_bytes_per_sec)}/s`;
   $("#stat-uptime").textContent = `UPTIME: ${Math.floor(t.uptime_secs / 3600)}H ${Math.floor((t.uptime_secs % 3600) / 60)}M`;
   $("#stat-os").textContent = t.os_version;
   if (t.battery) {
-    const pct = t.battery.charge_pct != null ? `${t.battery.charge_pct}%` : "DESKTOP";
-    $("#stat-power").textContent = `${t.battery.ac_online ? "AC" : "BAT"} · ${pct}`;
+    const pct = t.battery.charge_pct != null ? `${t.battery.charge_pct}%` : "AC";
+    $("#stat-power").textContent = `${t.battery.ac_online ? "AC" : "BAT"} // ${pct}`;
   }
 
   state.cpuHistory.push(t.cpu_total_pct);
-  if (state.cpuHistory.length > 40) state.cpuHistory.shift();
+  if (state.cpuHistory.length > 48) state.cpuHistory.shift();
   const denom = Math.max(1, state.cpuHistory.length - 1);
-  const pts = state.cpuHistory.map((v, i) => `${(i / denom) * 200},${34 - (v / 100) * 32}`).join(" ");
-  $("#chart-cpu").innerHTML = `<polyline fill="none" stroke="#ff5c00" stroke-width="1.5" points="${pts}" />`;
+  const pts = state.cpuHistory.map((v, i) => `${(i / denom) * 400},${104 - (v / 100) * 96}`).join(" ");
+  $("#chart-cpu").innerHTML = `
+    <defs><linearGradient id="oscGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#00f0ff" stop-opacity="0.32"/><stop offset="100%" stop-color="#00f0ff" stop-opacity="0"/></linearGradient></defs>
+    <polygon fill="url(#oscGrad)" points="0,110 ${pts} 400,110" />
+    <polyline fill="none" stroke="#00f0ff" stroke-width="2" points="${pts}" />`;
 
   $("#cores-grid").innerHTML = t.cpu_cores_pct
     .map((c, i) => `<div class="core-card"><div class="core-row"><span>C${i}</span><span>${c.toFixed(0)}%</span></div><div class="mini-bar"><div class="mini-fill" style="width:${Math.min(100, c).toFixed(0)}%"></div></div></div>`)
