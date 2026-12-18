@@ -1,8 +1,7 @@
-use std::process::Command;
-
 use serde::Serialize;
 
 use crate::error::AppError;
+use crate::system::bg_command;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct EventLogEntry {
@@ -21,7 +20,7 @@ pub fn query_event_logs(channel: &str, limit: usize) -> Result<Vec<EventLogEntry
     let script = format!(
         "Get-WinEvent -LogName '{safe_channel}' -MaxEvents {count} -ErrorAction SilentlyContinue | Select-Object TimeCreated,LevelDisplayName,ProviderName,Message | ConvertTo-Json -Compress"
     );
-    let out = Command::new("powershell")
+    let out = bg_command("powershell")
         .args(["-NoProfile", "-Command", &script])
         .output()
         .map_err(|e| AppError::Internal(format!("Get-WinEvent failed: {e}")))?;

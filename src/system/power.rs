@@ -1,5 +1,3 @@
-use std::process::Command;
-
 use windows::Win32::Foundation::{CloseHandle, HANDLE, LPARAM, WPARAM};
 use windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
@@ -9,6 +7,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::config::{PowerSnapshot, ServerProfileConfig};
 use crate::error::AppError;
+use crate::system::bg_command;
 
 pub trait PowerOps: Send + Sync {
     fn is_elevated(&self) -> bool;
@@ -53,7 +52,7 @@ impl WinPowerOps {
     }
 
     fn run_powercfg(args: &[&str]) -> Result<String, AppError> {
-        let out = Command::new("powercfg")
+        let out = bg_command("powercfg")
             .args(args)
             .output()
             .map_err(|e| AppError::Internal(format!("powercfg failed: {e}")))?;
@@ -81,7 +80,7 @@ impl WinPowerOps {
     }
 
     pub fn lock() -> Result<(), AppError> {
-        let st = Command::new("rundll32.exe")
+        let st = bg_command("rundll32.exe")
             .args(["user32.dll,LockWorkStation"])
             .status()
             .map_err(|e| AppError::Internal(format!("lock workstation: {e}")))?;
@@ -92,7 +91,7 @@ impl WinPowerOps {
     }
 
     pub fn sleep() -> Result<(), AppError> {
-        let st = Command::new("rundll32.exe")
+        let st = bg_command("rundll32.exe")
             .args(["powrprof.dll,SetSuspendState", "0,1,0"])
             .status()
             .map_err(|e| AppError::Internal(format!("sleep: {e}")))?;
@@ -103,7 +102,7 @@ impl WinPowerOps {
     }
 
     pub fn reboot() -> Result<(), AppError> {
-        let st = Command::new("shutdown.exe")
+        let st = bg_command("shutdown.exe")
             .args(["/r", "/t", "2"])
             .status()
             .map_err(|e| AppError::Internal(format!("reboot: {e}")))?;
@@ -114,7 +113,7 @@ impl WinPowerOps {
     }
 
     pub fn shutdown() -> Result<(), AppError> {
-        let st = Command::new("shutdown.exe")
+        let st = bg_command("shutdown.exe")
             .args(["/s", "/t", "2"])
             .status()
             .map_err(|e| AppError::Internal(format!("shutdown: {e}")))?;

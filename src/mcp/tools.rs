@@ -1,5 +1,4 @@
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::Arc;
 
 use serde_json::{json, Value};
@@ -388,7 +387,7 @@ pub fn dispatch_tool(ctx: &Arc<AppContext>, name: &str, args: &Value) -> Result<
             let cmd = args["command"]
                 .as_str()
                 .ok_or_else(|| AppError::BadRequest("command required".into()))?;
-            let out = Command::new("powershell")
+            let out = crate::system::bg_command("powershell")
                 .args(["-NoProfile", "-Command", cmd])
                 .output()
                 .map_err(|e| AppError::Internal(format!("powershell failed: {e}")))?;

@@ -1,8 +1,7 @@
-use std::process::Command;
-
 use serde::{Deserialize, Serialize};
 
 use crate::error::AppError;
+use crate::system::bg_command;
 use crate::system::power::WinPowerOps;
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -73,7 +72,7 @@ pub fn parse_sc_query_output(output: &str) -> Vec<ServiceInfo> {
 }
 
 pub fn list_services() -> Result<Vec<ServiceInfo>, AppError> {
-    let out = Command::new("sc.exe")
+    let out = bg_command("sc.exe")
         .args(["queryex", "type=", "service", "state=", "all"])
         .output()
         .map_err(|e| AppError::Internal(format!("sc.exe failed: {e}")))?;
@@ -101,7 +100,7 @@ pub fn control_service(name: &str, action: ServiceAction) -> Result<(), AppError
 }
 
 fn run_sc(args: &[&str]) -> Result<(), AppError> {
-    let out = Command::new("sc.exe")
+    let out = bg_command("sc.exe")
         .args(args)
         .output()
         .map_err(|e| AppError::Internal(format!("sc.exe {:?}: {e}", args)))?;
@@ -113,7 +112,7 @@ fn run_sc(args: &[&str]) -> Result<(), AppError> {
 }
 
 pub fn list_scheduled_tasks() -> Result<Vec<ScheduledTaskInfo>, AppError> {
-    let out = Command::new("powershell")
+    let out = bg_command("powershell")
         .args([
             "-NoProfile",
             "-Command",
@@ -147,7 +146,7 @@ pub fn run_scheduled_task(name: &str) -> Result<(), AppError> {
             "Running scheduled tasks requires Administrator privileges".into(),
         ));
     }
-    let out = Command::new("schtasks.exe")
+    let out = bg_command("schtasks.exe")
         .args(["/Run", "/TN", name])
         .output()
         .map_err(|e| AppError::Internal(format!("schtasks failed: {e}")))?;

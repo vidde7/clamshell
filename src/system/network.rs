@@ -1,9 +1,8 @@
-use std::process::Command;
-
 use serde::Serialize;
 use sysinfo::Networks;
 
 use crate::error::AppError;
+use crate::system::bg_command;
 use crate::system::power::WinPowerOps;
 
 #[derive(Debug, Clone, Serialize)]
@@ -71,7 +70,7 @@ pub fn network_overview() -> Result<NetworkOverview, AppError> {
         })
         .collect();
 
-    let out = Command::new("netstat.exe")
+    let out = bg_command("netstat.exe")
         .args(["-ano"])
         .output()
         .map_err(|e| AppError::Internal(format!("netstat failed: {e}")))?;
@@ -84,7 +83,7 @@ pub fn network_overview() -> Result<NetworkOverview, AppError> {
 }
 
 pub fn list_firewall_rules() -> Result<Vec<FirewallRule>, AppError> {
-    let out = Command::new("powershell")
+    let out = bg_command("powershell")
         .args([
             "-NoProfile",
             "-Command",
@@ -126,7 +125,7 @@ pub fn toggle_firewall_rule(name: &str, enabled: bool) -> Result<(), AppError> {
         "Disable-NetFirewallRule"
     };
     let script = format!("{cmdlet} -DisplayName $env:LAPSERV_FW_NAME");
-    let out = Command::new("powershell")
+    let out = bg_command("powershell")
         .env("LAPSERV_FW_NAME", name)
         .args(["-NoProfile", "-Command", &script])
         .output()

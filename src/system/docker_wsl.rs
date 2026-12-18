@@ -1,8 +1,7 @@
-use std::process::Command;
-
 use serde::{Deserialize, Serialize};
 
 use crate::error::AppError;
+use crate::system::bg_command;
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct ContainerInfo {
@@ -100,7 +99,7 @@ pub fn parse_wsl_list_utf16(bytes: &[u8]) -> Vec<WslDistro> {
 }
 
 pub fn docker_status() -> DockerOverview {
-    match Command::new("docker")
+    match bg_command("docker")
         .args(["ps", "-a", "--format", "{{json .}}"])
         .output()
     {
@@ -121,7 +120,7 @@ pub fn docker_control(id: &str, action: ContainerAction) -> Result<(), AppError>
         ContainerAction::Stop => "stop",
         ContainerAction::Restart => "restart",
     };
-    let out = Command::new("docker")
+    let out = bg_command("docker")
         .args([verb, id])
         .output()
         .map_err(|e| AppError::Internal(format!("docker {verb} failed: {e}")))?;
@@ -135,7 +134,7 @@ pub fn docker_control(id: &str, action: ContainerAction) -> Result<(), AppError>
 
 pub fn docker_logs(id: &str, tail: usize) -> Result<String, AppError> {
     let tail_str = tail.min(2000).to_string();
-    let out = Command::new("docker")
+    let out = bg_command("docker")
         .args(["logs", "--tail", &tail_str, id])
         .output()
         .map_err(|e| AppError::Internal(format!("docker logs failed: {e}")))?;
@@ -150,7 +149,7 @@ pub fn docker_logs(id: &str, tail: usize) -> Result<String, AppError> {
 }
 
 pub fn wsl_status() -> WslOverview {
-    match Command::new("wsl.exe").args(["--list", "--verbose"]).output() {
+    match bg_command("wsl.exe").args(["--list", "--verbose"]).output() {
         Ok(out) if out.status.success() => WslOverview {
             available: true,
             distros: parse_wsl_list_utf16(&out.stdout),
@@ -163,7 +162,7 @@ pub fn wsl_status() -> WslOverview {
 }
 
 pub fn wsl_control(name: &str, action: WslAction) -> Result<(), AppError> {
-    let mut cmd = Command::new("wsl.exe");
+    let mut cmd = bg_command("wsl.exe");
     match action {
         WslAction::Start => {
             cmd.args(["-d", name, "--", "true"]);
