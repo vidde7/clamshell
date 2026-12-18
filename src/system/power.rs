@@ -3,7 +3,9 @@ use std::process::Command;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, LPARAM, WPARAM};
 use windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
-use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, HWND_BROADCAST, SC_MONITORPOWER, WM_SYSCOMMAND};
+use windows::Win32::UI::WindowsAndMessaging::{
+    SendMessageTimeoutW, HWND_BROADCAST, SC_MONITORPOWER, SMTO_ABORTIFHUNG, WM_SYSCOMMAND,
+};
 
 use crate::config::{PowerSnapshot, ServerProfileConfig};
 use crate::error::AppError;
@@ -79,34 +81,46 @@ impl WinPowerOps {
     }
 
     pub fn lock() -> Result<(), AppError> {
-        Command::new("rundll32.exe")
+        let st = Command::new("rundll32.exe")
             .args(["user32.dll,LockWorkStation"])
             .status()
             .map_err(|e| AppError::Internal(format!("lock workstation: {e}")))?;
+        if !st.success() {
+            return Err(AppError::Internal("LockWorkStation failed".into()));
+        }
         Ok(())
     }
 
     pub fn sleep() -> Result<(), AppError> {
-        Command::new("rundll32.exe")
+        let st = Command::new("rundll32.exe")
             .args(["powrprof.dll,SetSuspendState", "0,1,0"])
             .status()
             .map_err(|e| AppError::Internal(format!("sleep: {e}")))?;
+        if !st.success() {
+            return Err(AppError::Internal("Sleep command failed".into()));
+        }
         Ok(())
     }
 
     pub fn reboot() -> Result<(), AppError> {
-        Command::new("shutdown.exe")
+        let st = Command::new("shutdown.exe")
             .args(["/r", "/t", "2"])
             .status()
             .map_err(|e| AppError::Internal(format!("reboot: {e}")))?;
+        if !st.success() {
+            return Err(AppError::ElevationRequired("Reboot failed or requires elevation".into()));
+        }
         Ok(())
     }
 
     pub fn shutdown() -> Result<(), AppError> {
-        Command::new("shutdown.exe")
+        let st = Command::new("shutdown.exe")
             .args(["/s", "/t", "2"])
             .status()
             .map_err(|e| AppError::Internal(format!("shutdown: {e}")))?;
+        if !st.success() {
+            return Err(AppError::ElevationRequired("Shutdown failed or requires elevation".into()));
+        }
         Ok(())
     }
 }
@@ -158,20 +172,20 @@ impl PowerOps for WinPowerOps {
         }
         let guid = &snapshot.active_scheme_guid;
         if let Some(v) = snapshot.standby_timeout_ac_secs {
-            let mins = (v / 60).to_string();
-            let _ = Self::run_powercfg(&["/change", "standby-timeout-ac", &mins]);
+            let secs = v.to_string();
+            Self::run_powercfg(&["/setacvalueindex", guid, "SUB_SLEEP", "STANDBYIDLE", &secs])?;
         }
         if let Some(v) = snapshot.monitor_timeout_ac_secs {
-            let mins = (v / 60).to_string();
-            let _ = Self::run_powercfg(&["/change", "monitor-timeout-ac", &mins]);
+            let secs = v.to_string();
+            Self::run_powercfg(&["/setacvalueindex", guid, "SUB_VIDEO", "VIDEOIDLE", &secs])?;
         }
         if let Some(v) = snapshot.lid_action_ac {
             let s = v.to_string();
-            let _ = Self::run_powercfg(&["/setacvalueindex", guid, "SUB_BUTTONS", "LIDACTION", &s]);
+            Self::run_powercfg(&["/setacvalueindex", guid, "SUB_BUTTONS", "LIDACTION", &s])?;
         }
         if let Some(v) = snapshot.max_cpu_pct_ac {
             let s = v.to_string();
-            let _ = Self::run_powercfg(&["/setacvalueindex", guid, "SUB_PROCESSOR", "PROCTHROTTLEMAX", &s]);
+            Self::run_powercfg(&["/setacvalueindex", guid, "SUB_PROCESSOR", "PROCTHROTTLEMAX", &s])?;
         }
         Self::run_powercfg(&["/setactive", guid])?;
         Ok(())
@@ -179,11 +193,15 @@ impl PowerOps for WinPowerOps {
 
     fn screen_off(&self) -> Result<(), AppError> {
         unsafe {
-            SendMessageW(
+            let mut result = 0usize;
+            let _ = SendMessageTimeoutW(
                 HWND_BROADCAST,
                 WM_SYSCOMMAND,
                 WPARAM(SC_MONITORPOWER as usize),
                 LPARAM(2),
+                SMTO_ABORTIFHUNG,
+                1000,
+                Some(&mut result),
             );
         }
         Ok(())

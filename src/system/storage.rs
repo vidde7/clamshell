@@ -40,6 +40,11 @@ pub fn resolve_sandboxed_path(allowed_roots: &[PathBuf], requested: &Path) -> Re
     if allowed_roots.is_empty() {
         return Err(AppError::Forbidden("No allowed_roots configured".into()));
     }
+    if let Ok(meta) = std::fs::symlink_metadata(requested) {
+        if meta.file_type().is_symlink() && !requested.exists() {
+            return Err(AppError::Forbidden("Dangling symlink target is not allowed".into()));
+        }
+    }
     let resolved = if requested.exists() {
         std::fs::canonicalize(requested)
             .map_err(|e| AppError::Forbidden(format!("Invalid path: {e}")))?
@@ -47,6 +52,11 @@ pub fn resolve_sandboxed_path(allowed_roots: &[PathBuf], requested: &Path) -> Re
         let mut ancestor = requested.to_path_buf();
         let mut tail = Vec::new();
         while !ancestor.exists() {
+            if let Ok(meta) = std::fs::symlink_metadata(&ancestor) {
+                if meta.file_type().is_symlink() {
+                    return Err(AppError::Forbidden("Dangling symlink ancestor is not allowed".into()));
+                }
+            }
             let name = ancestor
                 .file_name()
                 .ok_or_else(|| AppError::Forbidden("Invalid target path".into()))?
@@ -123,6 +133,13 @@ pub fn write_file_text(allowed_roots: &[PathBuf], path: &Path, content: &str) ->
 
 pub fn delete_path(allowed_roots: &[PathBuf], path: &Path) -> Result<(), AppError> {
     let canon = resolve_sandboxed_path(allowed_roots, path)?;
+    for root in allowed_roots {
+        if let Ok(canon_root) = std::fs::canonicalize(root) {
+            if canon == canon_root {
+                return Err(AppError::Forbidden("Refusing to delete configured allowed_root".into()));
+            }
+        }
+    }
     if canon.is_dir() {
         std::fs::remove_dir_all(&canon)
             .map_err(|e| AppError::Internal(format!("remove_dir_all failed: {e}")))
@@ -158,5 +175,28 @@ mod tests {
         let inside = root.path().join("hello.txt");
         std::fs::write(&inside, "hi").unwrap();
         assert!(resolve_sandboxed_path(&allowed, &inside).is_ok());
+    }
+
+    #[test]
+    fn test_delete_path_rejects_allowed_root_itself() {
+        let root = TempDir::new().unwrap();
+        let allowed = vec![root.path().to_path_buf()];
+        let err = delete_path(&allowed, root.path()).unwrap_err();
+        assert!(matches!(err, AppError::Forbidden(_)));
+        assert!(root.path().exists());
+    }
+
+    #[test]
+    fn test_write_file_rejects_parent_symlink_escape() {
+        let root = TempDir::new().unwrap();
+        let outside = TempDir::new().unwrap();
+        let link = root.path().join("escape_dir");
+        // If symlink creation requires privileges on this Windows host, skip gracefully.
+        if std::os::windows::fs::symlink_dir(outside.path(), &link).is_ok() {
+            let allowed = vec![root.path().to_path_buf()];
+            let target = link.join("pwn.txt");
+            let err = resolve_sandboxed_path(&allowed, &target).unwrap_err();
+            assert!(matches!(err, AppError::Forbidden(_)));
+        }
     }
 }

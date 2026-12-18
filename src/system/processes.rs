@@ -81,7 +81,7 @@ fn ensure_safe_target(pid: u32, name: Option<&str>) -> Result<(), AppError> {
     Ok(())
 }
 
-pub fn kill_process(pid: u32) -> Result<(), AppError> {
+fn resolve_safe_process_name(pid: u32) -> Result<String, AppError> {
     let mut sys = System::new();
     sys.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[Pid::from_u32(pid)]), true);
     let proc_ = sys
@@ -89,6 +89,16 @@ pub fn kill_process(pid: u32) -> Result<(), AppError> {
         .ok_or_else(|| AppError::NotFound(format!("Process {pid} not found")))?;
     let name = proc_.name().to_string_lossy().to_string();
     ensure_safe_target(pid, Some(&name))?;
+    Ok(name)
+}
+
+pub fn kill_process(pid: u32) -> Result<(), AppError> {
+    let name = resolve_safe_process_name(pid)?;
+    let mut sys = System::new();
+    sys.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[Pid::from_u32(pid)]), true);
+    let proc_ = sys
+        .process(Pid::from_u32(pid))
+        .ok_or_else(|| AppError::NotFound(format!("Process {pid} not found")))?;
     if proc_.kill() {
         Ok(())
     } else {
@@ -99,12 +109,12 @@ pub fn kill_process(pid: u32) -> Result<(), AppError> {
 }
 
 pub fn suspend_process(pid: u32) -> Result<(), AppError> {
-    ensure_safe_target(pid, None)?;
+    let _ = resolve_safe_process_name(pid)?;
     nt_suspend_resume(pid, true)
 }
 
 pub fn resume_process(pid: u32) -> Result<(), AppError> {
-    ensure_safe_target(pid, None)?;
+    let _ = resolve_safe_process_name(pid)?;
     nt_suspend_resume(pid, false)
 }
 
@@ -145,7 +155,7 @@ fn nt_suspend_resume(pid: u32, suspend: bool) -> Result<(), AppError> {
 }
 
 pub fn set_priority(pid: u32, priority: ProcessPriority) -> Result<(), AppError> {
-    ensure_safe_target(pid, None)?;
+    let _ = resolve_safe_process_name(pid)?;
     let class = match priority {
         ProcessPriority::Low => BELOW_NORMAL_PRIORITY_CLASS,
         ProcessPriority::Normal => NORMAL_PRIORITY_CLASS,

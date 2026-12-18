@@ -4,10 +4,20 @@ const state = {
   term: null,
   termWs: null,
   currentDir: "",
+  loadedProfile: null,
 };
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+function esc(v) {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
 function toast(msg) {
   const el = $("#toast");
@@ -38,10 +48,8 @@ function fmtBytes(b) {
 }
 
 function updateModeUi(modeStatus) {
-  const u = $("#btn-mode-user");
-  const s = $("#btn-mode-server");
-  u.classList.toggle("active-user", modeStatus.mode === "user");
-  s.classList.toggle("active-server", modeStatus.mode === "server");
+  $("#btn-mode-user").classList.toggle("active-user", modeStatus.mode === "user");
+  $("#btn-mode-server").classList.toggle("active-server", modeStatus.mode === "server");
   const elev = $("#elev-badge");
   elev.textContent = modeStatus.elevated ? "ADMIN" : "LIMITED (UNELEVATED)";
   elev.className = `badge ${modeStatus.elevated ? "ok" : "warn"}`;
@@ -62,14 +70,15 @@ function renderTelemetry(t) {
 
   state.cpuHistory.push(t.cpu_total_pct);
   if (state.cpuHistory.length > 40) state.cpuHistory.shift();
-  const pts = state.cpuHistory.map((v, i) => `${(i / 39) * 200},${46 - (v / 100) * 42}`).join(" ");
+  const denom = Math.max(1, state.cpuHistory.length - 1);
+  const pts = state.cpuHistory.map((v, i) => `${(i / denom) * 200},${46 - (v / 100) * 42}`).join(" ");
   $("#chart-cpu").innerHTML = `<polyline fill="none" stroke="#38bdf8" stroke-width="2" points="${pts}" />`;
 
   $("#cores-grid").innerHTML = t.cpu_cores_pct
     .map((c, i) => `<div class="core-pill">C${i}: ${c.toFixed(0)}%</div>`)
     .join("");
   $("#overview-disks").innerHTML = t.disks
-    .map((d) => `<div class="core-pill" style="margin-bottom:6px">${d.mount_point} — ${fmtBytes(d.available_bytes)} free / ${fmtBytes(d.total_bytes)}</div>`)
+    .map((d) => `<div class="core-pill" style="margin-bottom:6px">${esc(d.mount_point)} — ${fmtBytes(d.available_bytes)} free / ${fmtBytes(d.total_bytes)}</div>`)
     .join("");
 }
 
@@ -87,11 +96,18 @@ function connectTelemetryWs() {
 
 async function initSession() {
   if (state.token) {
-    await fetch("/api/auth/login", {
+    const loginRes = await fetch("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ token: state.token }),
-    }).catch(() => {});
+    });
+    if (!loginRes.ok) {
+      const errData = await loginRes.json().catch(() => ({}));
+      throw new Error(errData.message || "Invalid token");
+    }
+    if (location.search.includes("token=")) {
+      history.replaceState(null, "", location.pathname);
+    }
   }
   const st = await api("/api/status");
   $("#login-overlay").classList.add("hidden");
@@ -100,10 +116,7 @@ async function initSession() {
   $("#mcp-http-url").textContent = `${location.origin}/mcp`;
   $("#mcp-snippet").textContent = JSON.stringify({
     mcpServers: {
-      lapserv: {
-        command: "lapserv.exe",
-        args: ["mcp"],
-      },
+      lapserv: { command: "lapserv.exe", args: ["mcp"] },
     },
   }, null, 2);
   if (st.allowed_roots?.length) state.currentDir = st.allowed_roots[0];
@@ -112,6 +125,7 @@ async function initSession() {
 
 async function loadProfile() {
   const p = await api("/api/config/profile");
+  state.loadedProfile = p;
   $("#prof-trim").value = p.apps_to_trim.join(", ");
   $("#prof-allow").value = p.apps_allowlist.join(", ");
   $("#prof-cpu").value = p.max_cpu_pct_ac ?? "";
@@ -128,18 +142,23 @@ async function loadProcesses() {
     .filter((p) => !q || p.name.toLowerCase().includes(q) || String(p.pid).includes(q))
     .slice(0, 120)
     .map((p) => `<tr>
-      <td>${p.pid}</td><td>${p.name}</td><td>${p.cpu_pct.toFixed(1)}%</td><td>${fmtBytes(p.memory_bytes)}</td><td>${p.status}</td>
+      <td>${p.pid}</td><td>${esc(p.name)}</td><td>${p.cpu_pct.toFixed(1)}%</td><td>${fmtBytes(p.memory_bytes)}</td><td>${esc(p.status)}</td>
       <td>
-        <button class="btn btn-ghost" onclick="procAct(${p.pid},'suspend')">Suspend</button>
-        <button class="btn btn-ghost" onclick="procAct(${p.pid},'resume')">Resume</button>
-        <button class="btn btn-danger" onclick="procAct(${p.pid},'kill')">Kill</button>
+        <button class="btn btn-ghost" data-proc-act="suspend" data-pid="${p.pid}">Suspend</button>
+        <button class="btn btn-ghost" data-proc-act="resume" data-pid="${p.pid}">Resume</button>
+        <button class="btn btn-danger" data-proc-act="kill" data-pid="${p.pid}">Kill</button>
       </td></tr>`).join("");
 }
 
-window.procAct = async (pid, act) => {
-  try { await api(`/api/processes/${pid}/${act}`, { method: "POST" }); toast(`${act} PID ${pid}`); loadProcesses(); }
-  catch (e) { toast(e.message); }
-};
+$("#proc-table tbody").addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("[data-proc-act]");
+  if (!btn) return;
+  try {
+    await api(`/api/processes/${btn.dataset.pid}/${btn.dataset.procAct}`, { method: "POST" });
+    toast(`${btn.dataset.procAct} PID ${btn.dataset.pid}`);
+    loadProcesses();
+  } catch (e) { toast(e.message); }
+});
 
 async function loadServices() {
   const [svcs, tasks] = await Promise.all([api("/api/services"), api("/api/tasks")]);
@@ -147,61 +166,94 @@ async function loadServices() {
   $("#svc-table tbody").innerHTML = svcs
     .filter((s) => !q || s.name.toLowerCase().includes(q) || s.display_name.toLowerCase().includes(q))
     .slice(0, 150)
-    .map((s) => `<tr><td>${s.name}</td><td>${s.display_name}</td><td>${s.state}</td>
+    .map((s) => `<tr><td>${esc(s.name)}</td><td>${esc(s.display_name)}</td><td>${esc(s.state)}</td>
       <td>
-        <button class="btn btn-ghost" onclick="svcAct('${s.name}','start')">Start</button>
-        <button class="btn btn-ghost" onclick="svcAct('${s.name}','stop')">Stop</button>
-        <button class="btn btn-ghost" onclick="svcAct('${s.name}','restart')">Restart</button>
+        <button class="btn btn-ghost" data-svc-act="start" data-svc="${esc(s.name)}">Start</button>
+        <button class="btn btn-ghost" data-svc-act="stop" data-svc="${esc(s.name)}">Stop</button>
+        <button class="btn btn-ghost" data-svc-act="restart" data-svc="${esc(s.name)}">Restart</button>
       </td></tr>`).join("");
   $("#task-table tbody").innerHTML = tasks
-    .map((t) => `<tr><td>${t.name}</td><td>${t.state}</td><td><button class="btn btn-ghost" onclick="runTask('${t.name}')">Run</button></td></tr>`)
+    .map((t) => `<tr><td>${esc(t.name)}</td><td>${esc(t.state)}</td><td><button class="btn btn-ghost" data-task-run="${esc(t.name)}">Run</button></td></tr>`)
     .join("");
 }
 
-window.svcAct = async (name, action) => {
-  try { await api(`/api/services/${encodeURIComponent(name)}/control`, { method: "POST", body: JSON.stringify({ action }) }); toast(`${action} ${name}`); loadServices(); }
-  catch (e) { toast(e.message); }
-};
-window.runTask = async (name) => {
-  try { await api(`/api/tasks/${encodeURIComponent(name)}/run`, { method: "POST" }); toast(`Triggered ${name}`); }
-  catch (e) { toast(e.message); }
-};
+$("#svc-table tbody").addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("[data-svc-act]");
+  if (!btn) return;
+  try {
+    await api(`/api/services/${encodeURIComponent(btn.dataset.svc)}/control`, {
+      method: "POST",
+      body: JSON.stringify({ action: btn.dataset.svcAct }),
+    });
+    toast(`${btn.dataset.svcAct} ${btn.dataset.svc}`);
+    loadServices();
+  } catch (e) { toast(e.message); }
+});
+
+$("#task-table tbody").addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("[data-task-run]");
+  if (!btn) return;
+  try {
+    await api(`/api/tasks/${encodeURIComponent(btn.dataset.taskRun)}/run`, { method: "POST" });
+    toast(`Triggered ${btn.dataset.taskRun}`);
+  } catch (e) { toast(e.message); }
+});
 
 async function loadContainers() {
   const [d, w] = await Promise.all([api("/api/docker"), api("/api/wsl")]);
   $("#docker-list").innerHTML = !d.available
     ? `<p class="muted">Docker CLI not detected.</p>`
     : d.containers.map((c) => `<div class="core-pill" style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
-        <span><strong>${c.name}</strong> (${c.state})</span>
+        <span><strong>${esc(c.name)}</strong> (${esc(c.state)})</span>
         <span>
-          <button class="btn btn-ghost" onclick="dockerAct('${c.id}','start')">Start</button>
-          <button class="btn btn-ghost" onclick="dockerAct('${c.id}','stop')">Stop</button>
-          <button class="btn btn-ghost" onclick="dockerLogs('${c.id}')">Logs</button>
+          <button class="btn btn-ghost" data-doc-act="start" data-doc="${esc(c.id)}">Start</button>
+          <button class="btn btn-ghost" data-doc-act="stop" data-doc="${esc(c.id)}">Stop</button>
+          <button class="btn btn-ghost" data-doc-logs="${esc(c.id)}">Logs</button>
         </span></div>`).join("");
   $("#wsl-list").innerHTML = !w.available
     ? `<p class="muted">WSL2 not detected.</p>`
     : w.distros.map((x) => `<div class="core-pill" style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
-        <span><strong>${x.name}</strong> (${x.state})</span>
+        <span><strong>${esc(x.name)}</strong> (${esc(x.state)})</span>
         <span>
-          <button class="btn btn-ghost" onclick="wslAct('${x.name}','start')">Start</button>
-          <button class="btn btn-ghost" onclick="wslAct('${x.name}','terminate')">Stop</button>
+          <button class="btn btn-ghost" data-wsl-act="start" data-wsl="${esc(x.name)}">Start</button>
+          <button class="btn btn-ghost" data-wsl-act="terminate" data-wsl="${esc(x.name)}">Stop</button>
         </span></div>`).join("");
 }
 
-window.dockerAct = async (id, action) => {
-  try { await api(`/api/docker/${encodeURIComponent(id)}/control`, { method: "POST", body: JSON.stringify({ action }) }); loadContainers(); }
-  catch (e) { toast(e.message); }
-};
-window.dockerLogs = async (id) => {
-  const r = await api(`/api/docker/${encodeURIComponent(id)}/logs?tail=80`);
-  const box = $("#docker-logs-box");
-  box.textContent = r.logs || "(empty)";
-  box.classList.remove("hidden");
-};
-window.wslAct = async (name, action) => {
-  try { await api("/api/wsl/control", { method: "POST", body: JSON.stringify({ name, action }) }); loadContainers(); }
-  catch (e) { toast(e.message); }
-};
+$("#docker-list").addEventListener("click", async (ev) => {
+  const actBtn = ev.target.closest("[data-doc-act]");
+  if (actBtn) {
+    try {
+      await api(`/api/docker/${encodeURIComponent(actBtn.dataset.doc)}/control`, {
+        method: "POST",
+        body: JSON.stringify({ action: actBtn.dataset.docAct }),
+      });
+      loadContainers();
+    } catch (e) { toast(e.message); }
+    return;
+  }
+  const logBtn = ev.target.closest("[data-doc-logs]");
+  if (logBtn) {
+    try {
+      const r = await api(`/api/docker/${encodeURIComponent(logBtn.dataset.docLogs)}/logs?tail=80`);
+      const box = $("#docker-logs-box");
+      box.textContent = r.logs || "(empty)";
+      box.classList.remove("hidden");
+    } catch (e) { toast(e.message); }
+  }
+});
+
+$("#wsl-list").addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("[data-wsl-act]");
+  if (!btn) return;
+  try {
+    await api("/api/wsl/control", {
+      method: "POST",
+      body: JSON.stringify({ name: btn.dataset.wsl, action: btn.dataset.wslAct }),
+    });
+    loadContainers();
+  } catch (e) { toast(e.message); }
+});
 
 async function loadDir(path) {
   const target = path || state.currentDir;
@@ -209,44 +261,80 @@ async function loadDir(path) {
   state.currentDir = r.path;
   $("#file-path").value = r.path;
   $("#file-table tbody").innerHTML = r.entries.map((e) => `<tr>
-    <td>${e.is_dir ? "📁" : "📄"} <a href="#" onclick="openEntry('${encodeURIComponent(e.path)}',${e.is_dir});return false">${e.name}</a></td>
+    <td>${e.is_dir ? "📁" : "📄"} <a href="#" data-file-open="${esc(e.path)}" data-is-dir="${e.is_dir}">${esc(e.name)}</a></td>
     <td>${e.is_dir ? "-" : fmtBytes(e.size_bytes)}</td>
-    <td><button class="btn btn-danger" onclick="delEntry('${encodeURIComponent(e.path)}')">Del</button></td></tr>`).join("");
+    <td><button class="btn btn-danger" data-file-del="${esc(e.path)}">Del</button></td></tr>`).join("");
 }
 
-window.openEntry = async (enc, isDir) => {
-  const p = decodeURIComponent(enc);
-  if (isDir) return loadDir(p);
-  try {
-    const r = await api(`/api/files/read?path=${encodeURIComponent(p)}`);
-    $("#editor-path").textContent = p;
-    $("#editor-content").value = r.content;
-  } catch (e) { toast(e.message); }
-};
-window.delEntry = async (enc) => {
-  const p = decodeURIComponent(enc);
-  if (!confirm(`Delete ${p}?`)) return;
-  try { await api("/api/files/delete", { method: "POST", body: JSON.stringify({ path: p }) }); loadDir(state.currentDir); }
-  catch (e) { toast(e.message); }
-};
+$("#file-table tbody").addEventListener("click", async (ev) => {
+  const openEl = ev.target.closest("[data-file-open]");
+  if (openEl) {
+    ev.preventDefault();
+    const p = openEl.dataset.fileOpen;
+    if (openEl.dataset.isDir === "true") {
+      try { await loadDir(p); } catch (e) { toast(e.message); }
+    } else {
+      try {
+        const r = await api(`/api/files/read?path=${encodeURIComponent(p)}`);
+        $("#editor-path").textContent = p;
+        $("#editor-content").value = r.content;
+      } catch (e) { toast(e.message); }
+    }
+    return;
+  }
+  const delEl = ev.target.closest("[data-file-del]");
+  if (delEl) {
+    const p = delEl.dataset.fileDel;
+    if (!confirm(`Delete ${p}?`)) return;
+    try {
+      await api("/api/files/delete", { method: "POST", body: JSON.stringify({ path: p }) });
+      loadDir(state.currentDir);
+    } catch (e) { toast(e.message); }
+  }
+});
 
 async function loadNetwork() {
   const [net, fw] = await Promise.all([api("/api/network"), api("/api/firewall")]);
-  $("#net-adapters").innerHTML = net.adapters.map((a) => `<div class="core-pill" style="margin-bottom:6px">${a.name}: ${a.ips.join(", ") || "no IP"}</div>`).join("");
-  $("#port-table tbody").innerHTML = net.listening_ports.map((p) => `<tr><td>${p.protocol}</td><td>${p.local_addr}</td><td>${p.state}</td><td>${p.pid}</td></tr>`).join("");
-  $("#fw-table tbody").innerHTML = fw.map((r) => `<tr><td>${r.name}</td><td>${r.direction}</td><td>${r.enabled}</td>
-    <td><button class="btn btn-ghost" onclick="fwToggle('${encodeURIComponent(r.name)}',${!r.enabled})">${r.enabled ? "Disable" : "Enable"}</button></td></tr>`).join("");
+  $("#net-adapters").innerHTML = net.adapters
+    .map((a) => `<div class="core-pill" style="margin-bottom:6px">${esc(a.name)}: ${esc(a.ips.join(", ") || "no IP")}</div>`)
+    .join("");
+  $("#port-table tbody").innerHTML = net.listening_ports
+    .map((p) => `<tr><td>${esc(p.protocol)}</td><td>${esc(p.local_addr)}</td><td>${esc(p.state)}</td><td>${p.pid}</td></tr>`)
+    .join("");
+  $("#fw-table tbody").innerHTML = fw
+    .map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.direction)}</td><td>${r.enabled}</td>
+      <td><button class="btn btn-ghost" data-fw-name="${esc(r.name)}" data-fw-next="${!r.enabled}">${r.enabled ? "Disable" : "Enable"}</button></td></tr>`)
+    .join("");
 }
-window.fwToggle = async (enc, enabled) => {
-  try { await api("/api/firewall/toggle", { method: "POST", body: JSON.stringify({ name: decodeURIComponent(enc), enabled }) }); loadNetwork(); }
-  catch (e) { toast(e.message); }
-};
+
+$("#fw-table tbody").addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("[data-fw-name]");
+  if (!btn) return;
+  try {
+    await api("/api/firewall/toggle", {
+      method: "POST",
+      body: JSON.stringify({ name: btn.dataset.fwName, enabled: btn.dataset.fwNext === "true" }),
+    });
+    loadNetwork();
+  } catch (e) { toast(e.message); }
+});
 
 async function loadLogs() {
   const ch = $("#log-channel").value;
   const [ev, aud] = await Promise.all([api(`/api/logs/events?channel=${ch}&limit=40`), api("/api/logs/audit?limit=60")]);
-  $("#event-logs").innerHTML = ev.map((e) => `<div class="log-item">[${e.level}] ${e.provider}: ${e.message.slice(0, 220)}</div>`).join("");
-  $("#audit-logs").innerHTML = aud.reverse().map((a) => `<div class="log-item">${a.timestamp} · ${a.actor} · ${a.action} (${a.detail})</div>`).join("");
+  $("#event-logs").innerHTML = ev
+    .map((e) => `<div class="log-item">[${esc(e.level)}] ${esc(e.provider)}: ${esc(e.message.slice(0, 220))}</div>`)
+    .join("");
+  $("#audit-logs").innerHTML = aud
+    .reverse()
+    .map((a) => `<div class="log-item">${esc(a.timestamp)} · ${esc(a.actor)} · ${esc(a.action)} (${esc(a.detail)}) [${a.ok ? "OK" : "ERR"}]</div>`)
+    .join("");
+}
+
+function sendResize() {
+  if (state.term && state.termWs?.readyState === 1) {
+    state.termWs.send(JSON.stringify({ type: "resize", cols: state.term.cols, rows: state.term.rows }));
+  }
 }
 
 function connectTerminal() {
@@ -259,14 +347,22 @@ function connectTerminal() {
     fit.fit();
     state.term._fit = fit;
     state.term.onData((d) => state.termWs?.readyState === 1 && state.termWs.send(d));
-    window.addEventListener("resize", () => state.term?._fit?.fit());
+    window.addEventListener("resize", () => {
+      state.term?._fit?.fit();
+      sendResize();
+    });
   }
   state.term.clear();
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const shell = $("#term-shell").value;
   const q = `shell=${shell}${state.token ? `&token=${encodeURIComponent(state.token)}` : ""}`;
   state.termWs = new WebSocket(`${proto}://${location.host}/ws/terminal?${q}`);
+  state.termWs.onopen = () => {
+    state.term?._fit?.fit();
+    sendResize();
+  };
   state.termWs.onmessage = (ev) => state.term.write(ev.data);
+  state.termWs.onclose = () => { state.termWs = null; };
 }
 
 $$(".nav-item").forEach((btn) => {
@@ -276,13 +372,13 @@ $$(".nav-item").forEach((btn) => {
     btn.classList.add("active");
     $(`#tab-${btn.dataset.tab}`).classList.add("active");
     const t = btn.dataset.tab;
-    if (t === "profiles") loadProfile();
-    if (t === "processes") loadProcesses();
-    if (t === "services") loadServices();
-    if (t === "containers") loadContainers();
-    if (t === "storage") loadDir();
-    if (t === "network") loadNetwork();
-    if (t === "logs") loadLogs();
+    if (t === "profiles") loadProfile().catch((e) => toast(e.message));
+    if (t === "processes") loadProcesses().catch((e) => toast(e.message));
+    if (t === "services") loadServices().catch((e) => toast(e.message));
+    if (t === "containers") loadContainers().catch((e) => toast(e.message));
+    if (t === "storage") loadDir().catch((e) => toast(e.message));
+    if (t === "network") loadNetwork().catch((e) => toast(e.message));
+    if (t === "logs") loadLogs().catch((e) => toast(e.message));
     if (t === "terminal" && !state.termWs) connectTerminal();
   });
 });
@@ -313,47 +409,58 @@ $("#login-btn").onclick = async () => {
   catch (e) { $("#login-error").textContent = e.message; }
 };
 $("#btn-save-profile").onclick = async () => {
-  const splitCsv = (v) => v.split(",").map((s) => s.trim()).filter(Boolean);
-  const cpu = $("#prof-cpu").value ? Number($("#prof-cpu").value) : null;
-  await api("/api/config/profile", {
-    method: "POST",
-    body: JSON.stringify({
-      apps_to_trim: splitCsv($("#prof-trim").value),
-      apps_allowlist: splitCsv($("#prof-allow").value),
-      suspend_instead_of_kill: $("#prof-suspend").checked,
-      services_to_start: [],
-      containers_to_start: [],
-      screen_off_on_enter: $("#prof-screen-off").checked,
-      never_sleep_ac: $("#prof-never-sleep").checked,
-      lid_close_do_nothing_ac: $("#prof-lid").checked,
-      max_cpu_pct_ac: cpu,
-    }),
-  });
-  toast("Profile saved");
+  try {
+    const splitCsv = (v) => v.split(",").map((s) => s.trim()).filter(Boolean);
+    const cpu = $("#prof-cpu").value ? Number($("#prof-cpu").value) : null;
+    await api("/api/config/profile", {
+      method: "POST",
+      body: JSON.stringify({
+        apps_to_trim: splitCsv($("#prof-trim").value),
+        apps_allowlist: splitCsv($("#prof-allow").value),
+        suspend_instead_of_kill: $("#prof-suspend").checked,
+        services_to_start: state.loadedProfile?.services_to_start || [],
+        containers_to_start: state.loadedProfile?.containers_to_start || [],
+        screen_off_on_enter: $("#prof-screen-off").checked,
+        never_sleep_ac: $("#prof-never-sleep").checked,
+        lid_close_do_nothing_ac: $("#prof-lid").checked,
+        max_cpu_pct_ac: cpu,
+      }),
+    });
+    toast("Profile saved");
+  } catch (e) { toast(e.message); }
 };
 $("#btn-trim-now").onclick = async () => {
-  const r = await api("/api/processes/trim", { method: "POST" });
-  toast(`Trimmed ${r.targeted_pids.length} apps`);
-  loadProcesses();
+  try {
+    const r = await api("/api/processes/trim", { method: "POST" });
+    toast(`Trimmed ${r.targeted_pids.length} apps`);
+    loadProcesses();
+  } catch (e) { toast(e.message); }
 };
-$("#btn-refresh-procs").onclick = loadProcesses;
-$("#proc-search").oninput = loadProcesses;
-$("#btn-refresh-svcs").onclick = loadServices;
-$("#svc-search").oninput = loadServices;
-$("#btn-refresh-cw").onclick = loadContainers;
-$("#btn-wsl-shutdown").onclick = () => wslAct("", "shutdown_all");
-$("#btn-file-go").onclick = () => loadDir($("#file-path").value);
+$("#btn-refresh-procs").onclick = () => loadProcesses().catch((e) => toast(e.message));
+$("#proc-search").oninput = () => loadProcesses().catch((e) => toast(e.message));
+$("#btn-refresh-svcs").onclick = () => loadServices().catch((e) => toast(e.message));
+$("#svc-search").oninput = () => loadServices().catch((e) => toast(e.message));
+$("#btn-refresh-cw").onclick = () => loadContainers().catch((e) => toast(e.message));
+$("#btn-wsl-shutdown").onclick = async () => {
+  try {
+    await api("/api/wsl/control", { method: "POST", body: JSON.stringify({ name: "", action: "shutdown_all" }) });
+    loadContainers();
+  } catch (e) { toast(e.message); }
+};
+$("#btn-file-go").onclick = () => loadDir($("#file-path").value).catch((e) => toast(e.message));
 $("#btn-file-up").onclick = () => {
-  const parts = state.currentDir.replace(/\\+$/, "").split("\\");
-  if (parts.length > 1) { parts.pop(); loadDir(parts.join("\\") || "\\"); }
+  const parts = state.currentDir.replace(/[\\/]+$/, "").split(/[\\/]/);
+  if (parts.length > 1) { parts.pop(); loadDir(parts.join("\\") || "\\").catch((e) => toast(e.message)); }
 };
 $("#btn-file-save").onclick = async () => {
-  const p = $("#editor-path").textContent;
-  await api("/api/files/write", { method: "POST", body: JSON.stringify({ path: p, content: $("#editor-content").value }) });
-  toast("File saved");
+  try {
+    const p = $("#editor-path").textContent;
+    await api("/api/files/write", { method: "POST", body: JSON.stringify({ path: p, content: $("#editor-content").value }) });
+    toast("File saved");
+  } catch (e) { toast(e.message); }
 };
-$("#btn-refresh-net").onclick = loadNetwork;
-$("#btn-refresh-logs").onclick = loadLogs;
+$("#btn-refresh-net").onclick = () => loadNetwork().catch((e) => toast(e.message));
+$("#btn-refresh-logs").onclick = () => loadLogs().catch((e) => toast(e.message));
 $("#btn-term-connect").onclick = connectTerminal;
 
 initSession().catch(() => {});

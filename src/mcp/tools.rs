@@ -221,6 +221,11 @@ pub fn tool_definitions() -> Value {
             "inputSchema": { "type": "object", "properties": {} }
         },
         {
+            "name": "power_shutdown",
+            "description": "Shut down the laptop (requires full_admin policy).",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
             "name": "run_command",
             "description": "Run a PowerShell command (requires full_admin policy).",
             "inputSchema": {
@@ -373,6 +378,10 @@ pub fn dispatch_tool(ctx: &Arc<AppContext>, name: &str, args: &Value) -> Result<
         }
         "power_reboot" => {
             WinPowerOps::reboot()?;
+            json!({ "ok": true })
+        }
+        "power_shutdown" => {
+            WinPowerOps::shutdown()?;
             json!({ "ok": true })
         }
         "run_command" => {

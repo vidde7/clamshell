@@ -125,9 +125,9 @@ pub fn toggle_firewall_rule(name: &str, enabled: bool) -> Result<(), AppError> {
     } else {
         "Disable-NetFirewallRule"
     };
-    let escaped = name.replace('\'', "''");
-    let script = format!("{cmdlet} -DisplayName '{escaped}'");
+    let script = format!("{cmdlet} -DisplayName $env:LAPSERV_FW_NAME");
     let out = Command::new("powershell")
+        .env("LAPSERV_FW_NAME", name)
         .args(["-NoProfile", "-Command", &script])
         .output()
         .map_err(|e| AppError::Internal(format!("firewall toggle failed: {e}")))?;

@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use crate::config::{AiPolicy, Mode, ServerProfileConfig};
 use crate::error::AppError;
 use crate::mode::ModeStatus;
-use crate::server::auth::require_auth;
+use crate::server::auth::{check_ws_origin, require_auth, require_mcp_auth};
 use crate::server::openapi::openapi_json;
 use crate::server::{AppContext, Assets};
 use crate::system::docker_wsl::{
@@ -70,18 +70,22 @@ pub fn build_app_router(ctx: Arc<AppContext>) -> Router {
         .route("/api/config/profile", get(get_profile).post(post_profile))
         .route("/ws/telemetry", get(ws_telemetry))
         .route("/ws/terminal", get(ws_terminal))
+        .layer(middleware::from_fn_with_state(ctx.clone(), require_auth));
+
+    let mcp_routes = Router::new()
         .route(
             "/mcp",
             post(crate::mcp::mcp_http_post)
                 .get(crate::mcp::mcp_http_get)
                 .delete(crate::mcp::mcp_http_delete),
         )
-        .layer(middleware::from_fn_with_state(ctx.clone(), require_auth));
+        .layer(middleware::from_fn_with_state(ctx.clone(), require_mcp_auth));
 
     Router::new()
         .route("/api/auth/login", post(post_login))
         .route("/openapi.json", get(openapi_json))
         .merge(protected)
+        .merge(mcp_routes)
         .fallback(static_handler)
         .with_state(ctx)
 }
@@ -441,8 +445,13 @@ async fn post_profile(
     Ok(Json(profile))
 }
 
-async fn ws_telemetry(ws: WebSocketUpgrade, State(ctx): State<Arc<AppContext>>) -> Response {
-    ws.on_upgrade(move |mut socket| async move {
+async fn ws_telemetry(
+    headers: axum::http::HeaderMap,
+    ws: WebSocketUpgrade,
+    State(ctx): State<Arc<AppContext>>,
+) -> Result<Response, AppError> {
+    check_ws_origin(&headers)?;
+    Ok(ws.on_upgrade(move |mut socket| async move {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(1));
         loop {
             interval.tick().await;
@@ -455,7 +464,7 @@ async fn ws_telemetry(ws: WebSocketUpgrade, State(ctx): State<Arc<AppContext>>) 
                 break;
             }
         }
-    })
+    }))
 }
 
 #[derive(Deserialize)]
@@ -463,6 +472,18 @@ struct TermQuery {
     shell: Option<String>,
 }
 
-async fn ws_terminal(ws: WebSocketUpgrade, Query(q): Query<TermQuery>) -> Response {
-    ws.on_upgrade(move |socket| handle_terminal_ws(socket, q.shell))
+async fn ws_terminal(
+    headers: axum::http::HeaderMap,
+    ws: WebSocketUpgrade,
+    State(ctx): State<Arc<AppContext>>,
+    Query(q): Query<TermQuery>,
+) -> Result<Response, AppError> {
+    check_ws_origin(&headers)?;
+    let _ = ctx.audit.append(
+        "web_api",
+        "ws_terminal",
+        q.shell.as_deref().unwrap_or("powershell"),
+        true,
+    );
+    Ok(ws.on_upgrade(move |socket| handle_terminal_ws(socket, q.shell)))
 }

@@ -93,6 +93,8 @@ impl Default for ServerProfileConfig {
 pub struct Config {
     pub bind_addr: String,
     pub auth_token: String,
+    #[serde(default = "generate_token")]
+    pub mcp_token: String,
     pub ai_policy: AiPolicy,
     pub allowed_roots: Vec<PathBuf>,
     pub server_profile: ServerProfileConfig,
@@ -202,6 +204,7 @@ impl Default for Config {
         Self {
             bind_addr: "127.0.0.1:8420".to_string(),
             auth_token: generate_token(),
+            mcp_token: generate_token(),
             ai_policy: AiPolicy::SafeActions,
             allowed_roots: vec![user_profile],
             server_profile: ServerProfileConfig::default(),
@@ -218,9 +221,15 @@ fn generate_token() -> String {
 }
 
 fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), AppError> {
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, bytes)
-        .map_err(|e| AppError::Internal(format!("write {}: {e}", tmp.display())))?;
+    use std::io::Write;
+    let tmp = path.with_extension(format!("tmp.{}", uuid::Uuid::new_v4()));
+    {
+        let mut f = std::fs::File::create(&tmp)
+            .map_err(|e| AppError::Internal(format!("create {}: {e}", tmp.display())))?;
+        f.write_all(bytes)
+            .map_err(|e| AppError::Internal(format!("write {}: {e}", tmp.display())))?;
+        let _ = f.sync_all();
+    }
     std::fs::rename(&tmp, path)
         .map_err(|e| AppError::Internal(format!("rename {}: {e}", path.display())))?;
     Ok(())

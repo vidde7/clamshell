@@ -1,7 +1,7 @@
 pub mod policy;
 pub mod tools;
 
-use std::io::{BufRead, Write};
+use std::io::Write;
 use std::sync::Arc;
 
 use axum::extract::State;
@@ -61,6 +61,33 @@ impl McpHandler {
                     });
                 }
 
+                if policy == crate::config::AiPolicy::SafeActions {
+                    let prof = self.ctx.config.lock().unwrap().server_profile.clone();
+                    let scoped_ok = match name {
+                        "service_control" => {
+                            let target = args["name"].as_str().unwrap_or("");
+                            prof.services_to_start.iter().any(|s| s.eq_ignore_ascii_case(target))
+                        }
+                        "docker_control" => {
+                            let target = args["id"].as_str().unwrap_or("");
+                            prof.containers_to_start.iter().any(|c| c == target)
+                        }
+                        "wsl_control" => args["action"].as_str() != Some("shutdown_all"),
+                        _ => true,
+                    };
+                    if !scoped_ok {
+                        let _ = self.ctx.audit.append("mcp", name, "forbidden_unconfigured_target", false);
+                        return json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "error": {
+                                "code": -32003,
+                                "message": format!("Target for '{name}' is not in configured server_profile; requires full_admin")
+                            }
+                        });
+                    }
+                }
+
                 match dispatch_tool(&self.ctx, name, args) {
                     Ok(val) => json!({
                         "jsonrpc": "2.0",
@@ -104,13 +131,17 @@ pub async fn mcp_http_delete() -> Response {
 }
 
 pub async fn run_stdio_mcp(base_url: String, token: String) -> Result<(), AppError> {
+    use tokio::io::AsyncBufReadExt;
     let client = reqwest::Client::new();
     let url = format!("{}/mcp", base_url.trim_end_matches('/'));
-    let stdin = std::io::stdin();
+    let mut lines = tokio::io::BufReader::new(tokio::io::stdin()).lines();
     let mut stdout = std::io::stdout();
 
-    for line in stdin.lock().lines() {
-        let line = line.map_err(|e| AppError::Internal(format!("stdin read: {e}")))?;
+    while let Some(line) = lines
+        .next_line()
+        .await
+        .map_err(|e| AppError::Internal(format!("stdin read: {e}")))?
+    {
         if line.trim().is_empty() {
             continue;
         }
@@ -131,6 +162,14 @@ pub async fn run_stdio_mcp(base_url: String, token: String) -> Result<(), AppErr
             .await
             .map_err(|e| AppError::Internal(format!("lapserv serve unreachable at {url}: {e}")))?;
         if resp.status() == reqwest::StatusCode::ACCEPTED {
+            continue;
+        }
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let msg = resp.text().await.unwrap_or_default();
+            let err_resp = json!({"jsonrpc":"2.0","id":req.get("id").cloned().unwrap_or(Value::Null),"error":{"code":-32000,"message":format!("HTTP {status}: {msg}")}});
+            writeln!(stdout, "{err_resp}").ok();
+            stdout.flush().ok();
             continue;
         }
         let body: Value = resp
@@ -227,13 +266,20 @@ mod tests {
         }));
         assert!(ok_call.get("error").is_none());
 
-        for blocked in ["kill_process", "file_write", "run_command", "power_reboot"] {
+        for blocked in ["kill_process", "file_write", "run_command", "power_reboot", "power_shutdown"] {
             let resp = h.handle_jsonrpc(json!({
                 "jsonrpc":"2.0","id":2,"method":"tools/call",
                 "params":{"name":blocked,"arguments":{}}
             }));
             assert_eq!(resp["error"]["code"], -32003, "expected -32003 for {blocked}");
         }
+
+        // Unconfigured service must be blocked under SafeActions
+        let svc_resp = h.handle_jsonrpc(json!({
+            "jsonrpc":"2.0","id":3,"method":"tools/call",
+            "params":{"name":"service_control","arguments":{"name":"Dnscache","action":"stop"}}
+        }));
+        assert_eq!(svc_resp["error"]["code"], -32003);
     }
 
     #[test]

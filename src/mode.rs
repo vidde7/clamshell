@@ -63,17 +63,54 @@ impl ModeEngine {
         }
 
         self.power.apply_server_power(&profile)?;
+
+        if !profile.apps_to_trim.is_empty() {
+            let report = crate::system::processes::trim_user_apps(
+                &profile.apps_to_trim,
+                &profile.apps_allowlist,
+                profile.suspend_instead_of_kill,
+            );
+            if profile.suspend_instead_of_kill {
+                st.suspended_pids.extend(report.targeted_pids);
+            }
+        }
+        for svc in &profile.services_to_start {
+            if crate::system::services::control_service(
+                svc,
+                crate::system::services::ServiceAction::Start,
+            )
+            .is_ok()
+                && !st.started_services.contains(svc)
+            {
+                st.started_services.push(svc.clone());
+            }
+        }
+        for cid in &profile.containers_to_start {
+            if crate::system::docker_wsl::docker_control(
+                cid,
+                crate::system::docker_wsl::ContainerAction::Start,
+            )
+            .is_ok()
+                && !st.started_containers.contains(cid)
+            {
+                st.started_containers.push(cid.clone());
+            }
+        }
+
+        st.current_mode = Mode::Server;
+        self.store.save_state(&st)?;
+        let has_snap = st.pre_server_snapshot.is_some();
+        drop(st);
+
         if profile.screen_off_on_enter {
             let _ = self.power.screen_off();
         }
-        st.current_mode = Mode::Server;
-        self.store.save_state(&st)?;
         let _ = self.audit.append(actor, "switch_mode", "server", true);
 
         Ok(ModeStatus {
-            mode: st.current_mode,
+            mode: Mode::Server,
             elevated: self.power.is_elevated(),
-            has_pre_server_snapshot: st.pre_server_snapshot.is_some(),
+            has_pre_server_snapshot: has_snap,
         })
     }
 
@@ -85,10 +122,22 @@ impl ModeEngine {
                 return Err(e);
             }
         }
+        for pid in st.suspended_pids.drain(..) {
+            let _ = crate::system::processes::resume_process(pid);
+        }
+        for svc in st.started_services.drain(..) {
+            let _ = crate::system::services::control_service(
+                &svc,
+                crate::system::services::ServiceAction::Stop,
+            );
+        }
+        for cid in st.started_containers.drain(..) {
+            let _ = crate::system::docker_wsl::docker_control(
+                &cid,
+                crate::system::docker_wsl::ContainerAction::Stop,
+            );
+        }
         st.current_mode = Mode::User;
-        st.suspended_pids.clear();
-        st.started_services.clear();
-        st.started_containers.clear();
         self.store.save_state(&st)?;
         let _ = self.audit.append(actor, "switch_mode", "user", true);
 
@@ -106,8 +155,15 @@ impl ModeEngine {
                 let profile = self.config.lock().unwrap().server_profile.clone();
                 if self.power.is_elevated() {
                     self.power.apply_server_power(&profile)?;
+                    let _ = self.audit.append("startup", "reconcile_mode", "server", true);
+                } else {
+                    let _ = self.audit.append(
+                        "startup",
+                        "reconcile_mode",
+                        "server_skipped_unelevated",
+                        false,
+                    );
                 }
-                let _ = self.audit.append("startup", "reconcile_mode", "server", true);
                 Ok(self.status())
             }
             Mode::User => Ok(self.status()),

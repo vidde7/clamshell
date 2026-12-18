@@ -169,4 +169,60 @@ mod tests {
         assert!(Assets::get("vendor/xterm.js").is_some());
         assert!(Assets::get("vendor/xterm.css").is_some());
     }
+
+    #[tokio::test]
+    async fn test_mcp_token_cannot_access_admin_api() {
+        let dir = TempDir::new().unwrap();
+        let ctx = test_ctx(&dir);
+        let mcp_tok = ctx.config.lock().unwrap().mcp_token.clone();
+        let app = build_router(ctx);
+
+        let api_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/status")
+                    .header("Authorization", format!("Bearer {mcp_tok}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(api_resp.status(), StatusCode::UNAUTHORIZED);
+
+        let mcp_resp = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/mcp")
+                    .header("Authorization", format!("Bearer {mcp_tok}"))
+                    .header("Content-Type", "application/json")
+                    .body(Body::from(r#"{"jsonrpc":"2.0","id":1,"method":"initialize"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(mcp_resp.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn test_ws_rejects_cross_origin() {
+        let dir = TempDir::new().unwrap();
+        let ctx = test_ctx(&dir);
+        let token = ctx.config.lock().unwrap().auth_token.clone();
+        let app = build_router(ctx);
+        let resp = app
+            .oneshot(
+                Request::builder()
+                    .uri("/ws/terminal")
+                    .header("Host", "127.0.0.1:8420")
+                    .header("Origin", "http://evil.local:3000")
+                    .header("Authorization", format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+    }
 }

@@ -62,11 +62,12 @@ async fn run_cli(cmd: Commands) -> Result<(), AppError> {
 
     match cmd {
         Commands::Token => {
-            println!("{}", cfg.auth_token);
+            println!("admin_token: {}", cfg.auth_token);
+            println!("mcp_token:   {}", cfg.mcp_token);
             Ok(())
         }
         Commands::Kiosk => launch_kiosk(&local_base, &cfg.auth_token),
-        Commands::Mcp => run_stdio_mcp(local_base, cfg.auth_token).await,
+        Commands::Mcp => run_stdio_mcp(local_base, cfg.mcp_token).await,
         Commands::Mode { target } => {
             let mode = match target.to_ascii_lowercase().as_str() {
                 "server" => Mode::Server,
@@ -81,7 +82,11 @@ async fn run_cli(cmd: Commands) -> Result<(), AppError> {
                 .send()
                 .await
                 .map_err(|e| AppError::Internal(format!("lapserv serve not reachable: {e}")))?;
+            let status = resp.status();
             let text = resp.text().await.unwrap_or_default();
+            if !status.is_success() {
+                return Err(AppError::Internal(format!("HTTP {status}: {text}")));
+            }
             println!("{text}");
             Ok(())
         }
@@ -93,33 +98,34 @@ async fn run_cli(cmd: Commands) -> Result<(), AppError> {
                 .send()
                 .await
                 .map_err(|e| AppError::Internal(format!("lapserv serve not reachable: {e}")))?;
+            let status = resp.status();
             let text = resp.text().await.unwrap_or_default();
+            if !status.is_success() {
+                return Err(AppError::Internal(format!("HTTP {status}: {text}")));
+            }
             println!("{text}");
             Ok(())
         }
         Commands::InstallTask => {
             let exe = std::env::current_exe()
                 .map_err(|e| AppError::Internal(format!("current_exe: {e}")))?;
-            let tr = format!("\"{}\" serve", exe.display());
-            let out = Command::new("schtasks.exe")
-                .args([
-                    "/Create",
-                    "/TN",
-                    "LapServDaemon",
-                    "/TR",
-                    &tr,
-                    "/SC",
-                    "ONLOGON",
-                    "/RL",
-                    "HIGHEST",
-                    "/F",
-                ])
+            let ps = format!(
+                "$a = New-ScheduledTaskAction -Execute $env:LAPSERV_EXE -Argument 'serve'; \
+                 $t = New-ScheduledTaskTrigger -AtLogOn; \
+                 $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds 0); \
+                 Register-ScheduledTask -TaskName 'LapServDaemon' -Action $a -Trigger $t -Settings $s -RunLevel Highest -Force | Out-Null"
+            );
+            let out = Command::new("powershell")
+                .env("LAPSERV_EXE", exe.to_string_lossy().as_ref())
+                .args(["-NoProfile", "-Command", &ps])
                 .output()
-                .map_err(|e| AppError::Internal(format!("schtasks failed: {e}")))?;
+                .map_err(|e| AppError::Internal(format!("Register-ScheduledTask failed: {e}")))?;
             if !out.status.success() {
-                return Err(AppError::ElevationRequired(
-                    String::from_utf8_lossy(&out.stderr).to_string(),
-                ));
+                let err = String::from_utf8_lossy(&out.stderr).to_string();
+                if err.to_ascii_lowercase().contains("access") {
+                    return Err(AppError::ElevationRequired(err));
+                }
+                return Err(AppError::Internal(err));
             }
             println!("Scheduled task 'LapServDaemon' installed.");
             Ok(())
