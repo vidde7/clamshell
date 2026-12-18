@@ -264,14 +264,24 @@
 
         <section id="tab-mcp" class="tab-panel">
           <div class="card">
-            <div class="card-title">External AI Control (MCP &amp; OpenAPI)</div>
-            <p class="muted">Zero internal AI. Connect Gemini CLI or external MCP clients with <code>mcp_token</code>.</p>
+            <div class="card-title">Remote &amp; Local AI Control (MCP &amp; OpenAPI)</div>
+            <p class="muted">Zero internal AI. Connect Gemini CLI, Antigravity, or any external MCP/HTTP agent to control this laptop remotely.</p>
             <div class="kv-grid mt">
+              <div class="kv-row"><span class="muted">Bind Address</span><code id="mcp-bind">--</code></div>
               <div class="kv-row"><span class="muted">AI Policy</span><span id="mcp-policy" class="tag">--</span></div>
-              <div class="kv-row"><span class="muted">Streamable HTTP</span><code id="mcp-http-url">--</code></div>
+              <div class="kv-row"><span class="muted">MCP Token (Bearer)</span><code id="mcp-token">--</code></div>
+              <div class="kv-row"><span class="muted">Local MCP Endpoint</span><code id="mcp-http-url">--</code></div>
+              <div class="kv-row"><span class="muted">Remote LAN / Tailscale URLs</span><span id="mcp-remote-urls" class="muted">--</span></div>
               <div class="kv-row"><span class="muted">OpenAPI 3.0 Spec</span><a href="/openapi.json" target="_blank">/openapi.json</a></div>
             </div>
-            <div class="card-title mt">Stdio Config</div>
+
+            <div class="card-title mt">1. Enable Remote Access (if Bind Address is 127.0.0.1)</div>
+            <pre id="mcp-remote-steps" class="log-box mt-sm"></pre>
+
+            <div class="card-title mt">2. Remote MCP Client Config (Streamable HTTP)</div>
+            <pre id="mcp-remote-snippet" class="log-box mt-sm"></pre>
+
+            <div class="card-title mt">3. Local Stdio MCP Config (on this laptop)</div>
             <pre id="mcp-snippet" class="log-box mt-sm"></pre>
           </div>
         </section>

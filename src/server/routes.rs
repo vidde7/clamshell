@@ -132,15 +132,24 @@ struct StatusResp {
     mode: ModeStatus,
     ai_policy: AiPolicy,
     bind_addr: String,
+    mcp_token: String,
+    local_ips: Vec<String>,
     allowed_roots: Vec<PathBuf>,
 }
 
 async fn get_status(State(ctx): State<Arc<AppContext>>) -> Json<StatusResp> {
     let cfg = ctx.config.lock().unwrap().clone();
+    let local_ips = sysinfo::Networks::new_with_refreshed_list()
+        .iter()
+        .flat_map(|(_, data)| data.ip_networks().iter().map(|ip| ip.addr.to_string()))
+        .filter(|ip| !ip.starts_with("127.") && !ip.starts_with("::1") && !ip.starts_with("fe80:"))
+        .collect();
     Json(StatusResp {
         mode: ctx.mode_engine.status(),
         ai_policy: cfg.ai_policy,
         bind_addr: cfg.bind_addr,
+        mcp_token: cfg.mcp_token,
+        local_ips,
         allowed_roots: cfg.allowed_roots,
     })
 }

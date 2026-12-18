@@ -35,3 +35,17 @@ CLI commands:
 - `lapserv token` — Print `admin_token` and `mcp_token`
 - `lapserv mcp` — Run MCP JSON-RPC bridge over stdio
 - `lapserv install-task` — Install elevated logon Scheduled Task (`LapServDaemon`)
+
+## Remote AI Connection (MCP over LAN / Tailscale)
+
+1. Edit `%APPDATA%\lapserv\config.toml`:
+   ```toml
+   bind_addr = "0.0.0.0:8420"
+   # Optional: "read_only" | "safe_actions" (default) | "full_admin"
+   ai_policy = "safe_actions"
+   ```
+2. Open port `8420` in Windows Firewall (Admin PowerShell):
+   ```powershell
+   New-NetFirewallRule -DisplayName "LapServ" -Direction Inbound -Protocol TCP -LocalPort 8420 -Action Allow
+   ```
+3. Restart `lapserv-app.exe` (or `lapserv.exe serve`), then point any remote MCP client (Gemini CLI, Antigravity, etc.) at `http://<YOUR-LAPTOP-IP-OR-TAILSCALE-IP>:8420/mcp` with `Authorization: Bearer <mcp_token>` (get your token with `lapserv token` or in the **External AI / MCP** tab).

@@ -314,8 +314,41 @@ async function initSession() {
   const st = await api("/api/status");
   $("#login-overlay").classList.add("hidden");
   updateModeUi(st.mode);
+  const port = (st.bind_addr || "127.0.0.1:8420").split(":").pop() || "8420";
+  const isLocalOnly = st.bind_addr.startsWith("127.0.0.1");
+  const remoteUrls = (st.local_ips || [])
+    .filter((ip) => !ip.includes(":"))
+    .map((ip) => `http://${ip}:${port}/mcp`);
+  const primaryRemote = remoteUrls[0] || `http://<LAPTOP-IP>:${port}/mcp`;
+
+  $("#mcp-bind").textContent = isLocalOnly ? `${st.bind_addr} (local only — change to 0.0.0.0:${port} for remote)` : st.bind_addr;
   $("#mcp-policy").textContent = st.ai_policy;
+  $("#mcp-token").textContent = st.mcp_token || "--";
   $("#mcp-http-url").textContent = `${location.origin}/mcp`;
+  $("#mcp-remote-urls").textContent = remoteUrls.length ? remoteUrls.join("  |  ") : "No non-loopback IPv4 detected";
+
+  $("#mcp-remote-steps").textContent =
+`# 1. Edit %APPDATA%\\lapserv\\config.toml:
+bind_addr = "0.0.0.0:${port}"
+# Optional: set ai_policy = "full_admin" if AI should run commands/edit files/reboot (default: "safe_actions")
+
+# 2. Allow port ${port} in Windows Firewall (Admin PowerShell):
+New-NetFirewallRule -DisplayName "LapServ" -Direction Inbound -Protocol TCP -LocalPort ${port} -Action Allow
+
+# 3. Restart LapServ, then test from another device:
+curl -X POST ${primaryRemote} -H "Authorization: Bearer ${st.mcp_token}" -H "Content-Type: application/json" -d "{\\"jsonrpc\\":\\"2.0\\",\\"id\\":1,\\"method\\":\\"tools/list\\"}"`;
+
+  $("#mcp-remote-snippet").textContent = JSON.stringify({
+    mcpServers: {
+      "lapserv-remote": {
+        url: primaryRemote,
+        headers: {
+          Authorization: `Bearer ${st.mcp_token}`,
+        },
+      },
+    },
+  }, null, 2);
+
   $("#mcp-snippet").textContent = JSON.stringify({
     mcpServers: {
       lapserv: { command: "lapserv.exe", args: ["mcp"] },
