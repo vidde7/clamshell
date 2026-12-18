@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::net::TcpStream;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
@@ -8,7 +10,7 @@ use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::window::{Fullscreen, WindowBuilder};
 use tray_icon::menu::{Menu, MenuEvent, MenuItem};
 use tray_icon::{Icon, TrayIconBuilder};
-use wry::WebViewBuilder;
+use wry::{PageLoadEvent, WebViewBuilder};
 
 use lapserv::audit::AuditLog;
 use lapserv::config::ConfigStore;
@@ -36,11 +38,21 @@ fn make_icon_rgba() -> Vec<u8> {
             } else if inner {
                 out.extend_from_slice(&[34, 197, 94, 255]);
             } else {
-                out.extend_from_slice(&[11, 15, 23, 255]);
+                out.extend_from_slice(&[9, 11, 16, 255]);
             }
         }
     }
     out
+}
+
+fn wait_for_listen(addr: &str, timeout: Duration) {
+    let start = Instant::now();
+    while start.elapsed() < timeout {
+        if TcpStream::connect(addr).is_ok() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
 }
 
 fn main() {
@@ -53,8 +65,8 @@ fn main() {
 
     let store = ConfigStore::new(ConfigStore::default_dir());
     let (cfg, state) = store.load_or_init().expect("failed to load lapserv config");
-    let local_base = format!("http://{}", cfg.bind_addr.replace("0.0.0.0", "127.0.0.1"));
-    let url = format!("{local_base}/?token={}", cfg.auth_token);
+    let local_host_port = cfg.bind_addr.replace("0.0.0.0", "127.0.0.1");
+    let url = format!("http://{local_host_port}/?token={}", cfg.auth_token);
 
     let audit = AuditLog::new(store.audit_path());
     let cfg_arc = Arc::new(Mutex::new(cfg));
@@ -91,21 +103,29 @@ fn main() {
         });
     });
 
-    // Give Axum a brief moment to bind before WebView2 loads the URL.
-    std::thread::sleep(std::time::Duration::from_millis(150));
+    // Wait until Axum is actually accepting TCP connections before opening WebView2.
+    wait_for_listen(&local_host_port, Duration::from_secs(5));
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
+    let show_proxy = proxy.clone();
 
     let window = WindowBuilder::new()
-        .with_title("LapServ — Windows Server Control Plane")
+        .with_title("LapServ — Server Control Plane")
         .with_inner_size(LogicalSize::new(1360.0, 840.0))
+        .with_visible(false)
         .build(&event_loop)
         .expect("create native window");
 
     let _webview = WebViewBuilder::new()
+        .with_background_color((9, 11, 16, 255))
         .with_url(&url)
         .with_devtools(cfg!(debug_assertions))
+        .with_on_page_load_handler(move |ev, _| {
+            if matches!(ev, PageLoadEvent::Finished) {
+                let _ = show_proxy.send_event(UserEvent::ShowWindow);
+            }
+        })
         .build(&window)
         .expect("create WebView2");
 
@@ -155,7 +175,6 @@ fn main() {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
-                // Keep server running in tray when closing the window.
                 window.set_visible(false);
             }
             Event::UserEvent(ue) => match ue {
