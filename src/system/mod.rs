@@ -6,3 +6,4 @@ pub mod processes;
 pub mod services;
 pub mod storage;
 pub mod telemetry;
+pub mod terminal;
