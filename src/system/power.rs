@@ -142,18 +142,20 @@ impl PowerOps for WinPowerOps {
     }
 
     fn apply_server_power(&self, profile: &ServerProfileConfig) -> Result<(), AppError> {
-        if !self.is_elevated() {
-            return Err(AppError::ElevationRequired(
-                "Changing Windows power/lid settings requires Administrator privileges".into(),
-            ));
-        }
         let out = Self::run_powercfg(&["/getactivescheme"])?;
         let guid = Self::parse_active_scheme(&out)?;
         if profile.never_sleep_ac {
             Self::run_powercfg(&["/change", "standby-timeout-ac", "0"])?;
         }
         if profile.lid_close_do_nothing_ac {
-            Self::run_powercfg(&["/setacvalueindex", &guid, "SUB_BUTTONS", "LIDACTION", "0"])?;
+            if let Err(e) = Self::run_powercfg(&["/setacvalueindex", &guid, "SUB_BUTTONS", "LIDACTION", "0"]) {
+                if !self.is_elevated() {
+                    return Err(AppError::ElevationRequired(format!(
+                        "Setting lid-close action requires Administrator privileges ({e})"
+                    )));
+                }
+                return Err(e);
+            }
         }
         if let Some(pct) = profile.max_cpu_pct_ac {
             let val = pct.clamp(10, 100).to_string();
@@ -164,11 +166,6 @@ impl PowerOps for WinPowerOps {
     }
 
     fn restore_power(&self, snapshot: &PowerSnapshot) -> Result<(), AppError> {
-        if !self.is_elevated() {
-            return Err(AppError::ElevationRequired(
-                "Restoring Windows power/lid settings requires Administrator privileges".into(),
-            ));
-        }
         let guid = &snapshot.active_scheme_guid;
         if let Some(v) = snapshot.standby_timeout_ac_secs {
             let secs = v.to_string();

@@ -22,6 +22,7 @@ use lapserv::system::telemetry::TelemetryCollector;
 enum UserEvent {
     ShowWindow,
     ToggleFullscreen,
+    Elevate,
     ServerMode,
     UserMode,
     Quit,
@@ -109,18 +110,27 @@ fn main() {
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
     let show_proxy = proxy.clone();
+    let ipc_proxy = proxy.clone();
 
     let window = WindowBuilder::new()
-        .with_title("LapServ — Server Control Plane")
+        .with_title("LapServ")
         .with_inner_size(LogicalSize::new(1360.0, 840.0))
         .with_visible(false)
         .build(&event_loop)
         .expect("create native window");
 
     let _webview = WebViewBuilder::new()
-        .with_background_color((9, 11, 16, 255))
+        .with_background_color((10, 10, 11, 255))
         .with_url(&url)
         .with_devtools(cfg!(debug_assertions))
+        .with_ipc_handler(move |req| {
+            let msg = req.body().as_str();
+            if msg == "fullscreen" {
+                let _ = ipc_proxy.send_event(UserEvent::ToggleFullscreen);
+            } else if msg == "elevate" {
+                let _ = ipc_proxy.send_event(UserEvent::Elevate);
+            }
+        })
         .with_on_page_load_handler(move |ev, _| {
             if matches!(ev, PageLoadEvent::Finished) {
                 let _ = show_proxy.send_event(UserEvent::ShowWindow);
@@ -188,6 +198,18 @@ fn main() {
                         window.set_fullscreen(None);
                     } else {
                         window.set_fullscreen(Some(Fullscreen::Borderless(None)));
+                    }
+                }
+                UserEvent::Elevate => {
+                    if let Ok(exe) = std::env::current_exe() {
+                        let ok = lapserv::system::bg_command("powershell")
+                            .env("LAPSERV_EXE", exe.to_string_lossy().as_ref())
+                            .args(["-NoProfile", "-Command", "Start-Process -FilePath $env:LAPSERV_EXE -Verb RunAs"])
+                            .spawn()
+                            .is_ok();
+                        if ok {
+                            *control_flow = ControlFlow::Exit;
+                        }
                     }
                 }
                 UserEvent::ServerMode => {

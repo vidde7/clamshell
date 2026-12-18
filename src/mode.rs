@@ -52,17 +52,18 @@ impl ModeEngine {
         let profile = self.config.lock().unwrap().server_profile.clone();
         let mut st = self.state.lock().unwrap();
 
-        if st.pre_server_snapshot.is_none() {
-            if !self.power.is_elevated() {
-                return Err(AppError::ElevationRequired(
-                    "Switching to Server Mode requires Administrator privileges".into(),
-                ));
-            }
+        let newly_captured = st.pre_server_snapshot.is_none();
+        if newly_captured {
             let snap = self.power.snapshot_power()?;
             st.pre_server_snapshot = Some(snap);
         }
 
-        self.power.apply_server_power(&profile)?;
+        if let Err(e) = self.power.apply_server_power(&profile) {
+            if newly_captured {
+                st.pre_server_snapshot = None;
+            }
+            return Err(e);
+        }
 
         if !profile.apps_to_trim.is_empty() {
             let report = crate::system::processes::trim_user_apps(

@@ -53,8 +53,17 @@ function updateModeUi(modeStatus) {
   $("#btn-mode-user").classList.toggle("active-user", modeStatus.mode === "user");
   $("#btn-mode-server").classList.toggle("active-server", modeStatus.mode === "server");
   const elev = $("#elev-badge");
-  elev.textContent = modeStatus.elevated ? "Admin" : "Limited";
-  elev.className = `tag ${modeStatus.elevated ? "ok" : "warn"}`;
+  if (modeStatus.elevated) {
+    elev.textContent = "Admin";
+    elev.className = "tag ok";
+    elev.onclick = null;
+    elev.style.cursor = "default";
+  } else {
+    elev.textContent = window.ipc ? "Limited · Click to Elevate" : "Limited (Non-Admin)";
+    elev.className = "tag warn";
+    elev.style.cursor = window.ipc ? "pointer" : "default";
+    elev.onclick = window.ipc ? () => window.ipc.postMessage("elevate") : null;
+  }
 }
 
 function prepCanvas(canvas) {
@@ -592,10 +601,22 @@ $$("[data-power]").forEach((b) => {
     catch (e) { toast(e.message); }
   };
 });
-$("#btn-fullscreen").onclick = () => {
-  if (!document.fullscreenElement) document.documentElement.requestFullscreen();
-  else document.exitFullscreen();
-};
+function toggleFullscreen() {
+  if (window.ipc) {
+    window.ipc.postMessage("fullscreen");
+  } else if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen();
+  } else {
+    document.exitFullscreen();
+  }
+}
+$("#btn-fullscreen").onclick = toggleFullscreen;
+window.addEventListener("keydown", (ev) => {
+  if (ev.key === "F11" && window.ipc) {
+    ev.preventDefault();
+    window.ipc.postMessage("fullscreen");
+  }
+});
 $("#login-btn").onclick = async () => {
   state.token = $("#login-token").value.trim();
   try { await initSession(); }
