@@ -3,17 +3,20 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>LapServ — Windows Server Control Plane</title>
+  <title>LapServ — Server Control Plane</title>
   <link rel="stylesheet" href="/vendor/xterm.css" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <div id="login-overlay" class="overlay hidden">
     <div class="login-card">
-      <h1>LapServ</h1>
+      <div class="login-brand">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><circle cx="6" cy="6.5" r="1" fill="currentColor"/><circle cx="6" cy="17.5" r="1" fill="currentColor"/></svg>
+        <span>LapServ</span>
+      </div>
       <p class="muted">Enter your admin Bearer token (run <code>lapserv token</code> or check <code>config.toml</code>).</p>
       <input id="login-token" type="password" placeholder="Admin token..." autocomplete="off" />
-      <button id="login-btn" class="btn btn-primary">Unlock Dashboard</button>
+      <button id="login-btn" class="btn btn-primary full-w">Unlock Control Plane</button>
       <div id="login-error" class="error-text"></div>
     </div>
   </div>
@@ -21,159 +24,229 @@
   <div class="app-shell">
     <header class="topbar">
       <div class="topbar-left">
-        <span class="brand">LAPSERV</span>
-        <span id="host-badge" class="badge">Connecting...</span>
-        <span id="elev-badge" class="badge">--</span>
+        <div class="brand-wrap">
+          <span class="brand-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><circle cx="6" cy="6.5" r="1" fill="currentColor"/><circle cx="6" cy="17.5" r="1" fill="currentColor"/></svg>
+          </span>
+          <span class="brand">LapServ</span>
+        </div>
+        <span class="divider-v"></span>
+        <span id="host-badge" class="pill"><span class="dot"></span>Connecting...</span>
+        <span id="elev-badge" class="pill">--</span>
       </div>
 
       <div class="topbar-center">
         <div class="mode-switch" role="group" aria-label="Operating Mode">
-          <button id="btn-mode-user" class="mode-btn">USER MODE</button>
-          <button id="btn-mode-server" class="mode-btn">SERVER MODE</button>
+          <button id="btn-mode-user" class="mode-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            User Mode
+          </button>
+          <button id="btn-mode-server" class="mode-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+            Server Mode
+          </button>
         </div>
       </div>
 
       <div class="topbar-right">
-        <button class="btn btn-ghost" data-power="screen_off" title="Turn off laptop screen">Screen Off</button>
-        <button class="btn btn-ghost" data-power="lock">Lock</button>
-        <button class="btn btn-ghost" data-power="sleep">Sleep</button>
-        <button class="btn btn-warn" data-power="reboot">Reboot</button>
-        <button class="btn btn-danger" data-power="shutdown">Shutdown</button>
-        <button id="btn-fullscreen" class="btn btn-primary">Fullscreen</button>
+        <div class="btn-group">
+          <button class="btn btn-ghost" data-power="screen_off" title="Turn off laptop display">Screen Off</button>
+          <button class="btn btn-ghost" data-power="lock">Lock</button>
+          <button class="btn btn-ghost" data-power="sleep">Sleep</button>
+          <button class="btn btn-ghost text-warn" data-power="reboot">Reboot</button>
+          <button class="btn btn-ghost text-danger" data-power="shutdown">Shutdown</button>
+        </div>
+        <button id="btn-fullscreen" class="btn btn-subtle" title="Toggle Fullscreen (F11)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+          Fullscreen
+        </button>
       </div>
     </header>
 
     <div class="workspace">
       <nav class="sidebar">
-        <button class="nav-item active" data-tab="overview">Overview</button>
-        <button class="nav-item" data-tab="profiles">Mode &amp; Profiles</button>
-        <button class="nav-item" data-tab="processes">Processes</button>
-        <button class="nav-item" data-tab="services">Services &amp; Tasks</button>
-        <button class="nav-item" data-tab="containers">Docker &amp; WSL2</button>
-        <button class="nav-item" data-tab="storage">Storage &amp; Files</button>
-        <button class="nav-item" data-tab="network">Network &amp; Firewall</button>
-        <button class="nav-item" data-tab="terminal">Terminal</button>
-        <button class="nav-item" data-tab="logs">Logs &amp; Audit</button>
-        <button class="nav-item" data-tab="mcp">AI / MCP Setup</button>
+        <div class="nav-group-label">Monitor</div>
+        <button class="nav-item active" data-tab="overview">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          Overview
+        </button>
+        <button class="nav-item" data-tab="processes">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          Processes
+        </button>
+        <button class="nav-item" data-tab="services">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Services &amp; Tasks
+        </button>
+        <button class="nav-item" data-tab="containers">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+          Docker &amp; WSL2
+        </button>
+
+        <div class="nav-group-label">System</div>
+        <button class="nav-item" data-tab="storage">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          Storage &amp; Files
+        </button>
+        <button class="nav-item" data-tab="network">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          Network &amp; Firewall
+        </button>
+        <button class="nav-item" data-tab="terminal">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          Terminal
+        </button>
+
+        <div class="nav-group-label">Automation</div>
+        <button class="nav-item" data-tab="profiles">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/></svg>
+          Mode &amp; Profiles
+        </button>
+        <button class="nav-item" data-tab="logs">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          Logs &amp; Audit
+        </button>
+        <button class="nav-item" data-tab="mcp">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+          AI / MCP Setup
+        </button>
       </nav>
 
       <main class="content">
         <section id="tab-overview" class="tab-panel active">
           <div class="grid-4">
-            <div class="card">
-              <div class="card-label">CPU Usage</div>
+            <div class="card kpi-card">
+              <div class="card-head"><span class="card-label">CPU Load</span><span class="kpi-sub">Total</span></div>
               <div id="stat-cpu" class="card-value">--%</div>
-              <svg id="chart-cpu" class="sparkline" viewBox="0 0 200 48"></svg>
+              <svg id="chart-cpu" class="sparkline" viewBox="0 0 200 44" preserveAspectRatio="none"></svg>
             </div>
-            <div class="card">
-              <div class="card-label">Memory</div>
+            <div class="card kpi-card">
+              <div class="card-head"><span class="card-label">Memory</span><span class="kpi-sub">Physical</span></div>
               <div id="stat-mem" class="card-value">-- / -- GB</div>
               <div class="progress"><div id="bar-mem" class="progress-fill"></div></div>
             </div>
-            <div class="card">
-              <div class="card-label">Network (RX / TX)</div>
-              <div id="stat-net" class="card-value">-- / --</div>
+            <div class="card kpi-card">
+              <div class="card-head"><span class="card-label">Network</span><span class="kpi-sub">Throughput</span></div>
+              <div id="stat-net" class="card-value card-value-sm">-- / --</div>
               <div id="stat-uptime" class="muted">Uptime: --</div>
             </div>
-            <div class="card">
-              <div class="card-label">Power &amp; Battery</div>
-              <div id="stat-power" class="card-value">--</div>
-              <div id="stat-os" class="muted">--</div>
+            <div class="card kpi-card">
+              <div class="card-head"><span class="card-label">Power</span><span class="kpi-sub">Host</span></div>
+              <div id="stat-power" class="card-value card-value-sm">--</div>
+              <div id="stat-os" class="muted truncate">--</div>
             </div>
           </div>
           <div class="grid-2 mt">
             <div class="card">
-              <h3>Per-Core CPU</h3>
+              <div class="section-head"><h3>Logical Cores</h3></div>
               <div id="cores-grid" class="cores-grid"></div>
             </div>
             <div class="card">
-              <h3>Storage Volumes</h3>
-              <div id="overview-disks"></div>
+              <div class="section-head"><h3>Storage Volumes</h3></div>
+              <div id="overview-disks" class="disk-list"></div>
             </div>
           </div>
         </section>
 
         <section id="tab-profiles" class="tab-panel">
           <div class="card">
-            <h2>Server Mode Profile</h2>
-            <p class="muted">Controls what happens when switching to Server Mode.</p>
-            <div class="form-grid">
+            <div class="section-head">
+              <div>
+                <h2>Server Mode Profile</h2>
+                <p class="muted">Rules applied when switching to Server Mode and reverted on User Mode.</p>
+              </div>
+              <button id="btn-save-profile" class="btn btn-primary">Save Profile</button>
+            </div>
+            <div class="form-grid mt">
               <label>Apps to Trim (comma-separated)
                 <textarea id="prof-trim" rows="3"></textarea>
               </label>
               <label>Apps Allowlist (comma-separated)
                 <textarea id="prof-allow" rows="3"></textarea>
               </label>
-              <label>Max CPU % on AC (optional, 10-100)
+              <label>Max CPU % on AC (10–100, blank = unlimited)
                 <input id="prof-cpu" type="number" min="10" max="100" placeholder="100" />
               </label>
               <div class="checkboxes">
-                <label><input id="prof-suspend" type="checkbox" /> Suspend instead of kill</label>
-                <label><input id="prof-never-sleep" type="checkbox" /> Never sleep on AC</label>
-                <label><input id="prof-lid" type="checkbox" /> Lid close = Do Nothing on AC</label>
-                <label><input id="prof-screen-off" type="checkbox" /> Turn screen off when entering Server Mode</label>
+                <label><input id="prof-suspend" type="checkbox" /> Suspend processes instead of killing (resumes in User Mode)</label>
+                <label><input id="prof-never-sleep" type="checkbox" /> Never sleep while on AC power</label>
+                <label><input id="prof-lid" type="checkbox" /> Lid close = Do Nothing on AC power</label>
+                <label><input id="prof-screen-off" type="checkbox" /> Turn laptop display off when entering Server Mode</label>
               </div>
             </div>
-            <button id="btn-save-profile" class="btn btn-primary mt">Save Profile</button>
           </div>
         </section>
 
         <section id="tab-processes" class="tab-panel">
           <div class="toolbar">
-            <input id="proc-search" type="search" placeholder="Filter processes..." />
+            <input id="proc-search" type="search" placeholder="Filter by process name or PID..." />
+            <div class="spacer"></div>
             <button id="btn-trim-now" class="btn btn-warn">Trim User Apps Now</button>
-            <button id="btn-refresh-procs" class="btn btn-ghost">Refresh</button>
+            <button id="btn-refresh-procs" class="btn btn-subtle">Refresh</button>
           </div>
-          <div class="table-wrap"><table id="proc-table"><thead><tr><th>PID</th><th>Name</th><th>CPU %</th><th>Memory</th><th>Status</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
+          <div class="table-wrap"><table id="proc-table"><thead><tr><th>PID</th><th>Process</th><th>CPU</th><th>Memory</th><th>Status</th><th class="text-right">Actions</th></tr></thead><tbody></tbody></table></div>
         </section>
 
         <section id="tab-services" class="tab-panel">
           <div class="toolbar">
             <input id="svc-search" type="search" placeholder="Filter Windows services..." />
-            <button id="btn-refresh-svcs" class="btn btn-ghost">Refresh Services &amp; Tasks</button>
+            <div class="spacer"></div>
+            <button id="btn-refresh-svcs" class="btn btn-subtle">Refresh Services &amp; Tasks</button>
           </div>
           <div class="grid-2">
-            <div class="table-wrap"><table id="svc-table"><thead><tr><th>Name</th><th>Display</th><th>State</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
-            <div class="table-wrap"><table id="task-table"><thead><tr><th>Scheduled Task</th><th>State</th><th>Action</th></tr></thead><tbody></tbody></table></div>
+            <div class="table-wrap"><table id="svc-table"><thead><tr><th>Service</th><th>Display Name</th><th>State</th><th class="text-right">Actions</th></tr></thead><tbody></tbody></table></div>
+            <div class="table-wrap"><table id="task-table"><thead><tr><th>Scheduled Task</th><th>State</th><th class="text-right">Action</th></tr></thead><tbody></tbody></table></div>
           </div>
         </section>
 
         <section id="tab-containers" class="tab-panel">
           <div class="toolbar">
-            <button id="btn-refresh-cw" class="btn btn-ghost">Refresh Docker &amp; WSL2</button>
+            <button id="btn-refresh-cw" class="btn btn-subtle">Refresh Docker &amp; WSL2</button>
+            <div class="spacer"></div>
             <button id="btn-wsl-shutdown" class="btn btn-warn">WSL Shutdown All</button>
           </div>
           <div class="grid-2">
-            <div class="card"><h3>Docker Containers</h3><div id="docker-list"></div></div>
-            <div class="card"><h3>WSL2 Distributions</h3><div id="wsl-list"></div></div>
+            <div class="card"><div class="section-head"><h3>Docker Containers</h3></div><div id="docker-list"></div></div>
+            <div class="card"><div class="section-head"><h3>WSL2 Distributions</h3></div><div id="wsl-list"></div></div>
           </div>
           <pre id="docker-logs-box" class="log-box hidden mt"></pre>
         </section>
 
         <section id="tab-storage" class="tab-panel">
           <div class="toolbar">
-            <input id="file-path" type="text" placeholder="Path inside allowed_roots..." />
+            <input id="file-path" type="text" class="flex-1" placeholder="Path inside allowed_roots..." />
             <button id="btn-file-go" class="btn btn-primary">Open</button>
-            <button id="btn-file-up" class="btn btn-ghost">Up</button>
+            <button id="btn-file-up" class="btn btn-subtle">Up</button>
           </div>
           <div class="grid-2">
-            <div class="table-wrap"><table id="file-table"><thead><tr><th>Name</th><th>Size</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
-            <div class="card">
-              <h3>File Editor</h3>
-              <div id="editor-path" class="muted">Select a text file to view/edit</div>
-              <textarea id="editor-content" rows="18"></textarea>
-              <button id="btn-file-save" class="btn btn-primary mt">Save File</button>
+            <div class="table-wrap"><table id="file-table"><thead><tr><th>Name</th><th>Size</th><th class="text-right">Action</th></tr></thead><tbody></tbody></table></div>
+            <div class="card editor-card">
+              <div class="section-head">
+                <div>
+                  <h3>File Editor</h3>
+                  <div id="editor-path" class="muted">Select a text file to view or edit</div>
+                </div>
+                <button id="btn-file-save" class="btn btn-primary">Save File</button>
+              </div>
+              <textarea id="editor-content" class="code-editor mt" rows="20"></textarea>
             </div>
           </div>
         </section>
 
         <section id="tab-network" class="tab-panel">
           <div class="toolbar">
-            <button id="btn-refresh-net" class="btn btn-ghost">Refresh Network &amp; Firewall</button>
+            <button id="btn-refresh-net" class="btn btn-subtle">Refresh Network &amp; Firewall</button>
           </div>
           <div class="grid-2">
-            <div class="card"><h3>Adapters &amp; Listening Ports</h3><div id="net-adapters"></div><div class="table-wrap mt"><table id="port-table"><thead><tr><th>Proto</th><th>Local Address</th><th>State</th><th>PID</th></tr></thead><tbody></tbody></table></div></div>
-            <div class="card"><h3>Windows Firewall Rules</h3><div class="table-wrap"><table id="fw-table"><thead><tr><th>Rule</th><th>Dir</th><th>Enabled</th><th>Action</th></tr></thead><tbody></tbody></table></div></div>
+            <div class="card">
+              <div class="section-head"><h3>Adapters &amp; Listening Ports</h3></div>
+              <div id="net-adapters" class="adapter-list"></div>
+              <div class="table-wrap mt"><table id="port-table"><thead><tr><th>Proto</th><th>Local Address</th><th>State</th><th>PID</th></tr></thead><tbody></tbody></table></div>
+            </div>
+            <div class="card">
+              <div class="section-head"><h3>Windows Firewall Rules</h3></div>
+              <div class="table-wrap"><table id="fw-table"><thead><tr><th>Rule</th><th>Dir</th><th>State</th><th class="text-right">Action</th></tr></thead><tbody></tbody></table></div>
+            </div>
           </div>
         </section>
 
@@ -194,25 +267,29 @@
               <option value="System">Windows System</option>
               <option value="Application">Windows Application</option>
             </select>
-            <button id="btn-refresh-logs" class="btn btn-ghost">Refresh Logs</button>
+            <button id="btn-refresh-logs" class="btn btn-subtle">Refresh Logs</button>
           </div>
           <div class="grid-2">
-            <div class="card"><h3>Windows Event Log</h3><div id="event-logs" class="log-list"></div></div>
-            <div class="card"><h3>LapServ Audit Log</h3><div id="audit-logs" class="log-list"></div></div>
+            <div class="card"><div class="section-head"><h3>Windows Event Log</h3></div><div id="event-logs" class="log-list"></div></div>
+            <div class="card"><div class="section-head"><h3>LapServ Audit Log</h3></div><div id="audit-logs" class="log-list"></div></div>
           </div>
         </section>
 
         <section id="tab-mcp" class="tab-panel">
           <div class="card">
-            <h2>External AI Control (MCP &amp; OpenAPI)</h2>
-            <p class="muted">LapServ contains zero internal AI. Connect Gemini CLI, Antigravity, or any MCP client externally:</p>
+            <div class="section-head">
+              <div>
+                <h2>External AI Control (MCP &amp; OpenAPI)</h2>
+                <p class="muted">Zero internal AI. Connect Gemini CLI, Antigravity, or external MCP clients using your <code>mcp_token</code>.</p>
+              </div>
+            </div>
             <div class="kv-grid mt">
-              <div><strong>AI Policy:</strong> <span id="mcp-policy">--</span></div>
-              <div><strong>Streamable HTTP MCP:</strong> <code id="mcp-http-url">--</code></div>
-              <div><strong>OpenAPI Spec:</strong> <a href="/openapi.json" target="_blank">/openapi.json</a></div>
+              <div class="kv-row"><span class="muted">AI Policy</span><span id="mcp-policy" class="pill">--</span></div>
+              <div class="kv-row"><span class="muted">Streamable HTTP MCP</span><code id="mcp-http-url">--</code></div>
+              <div class="kv-row"><span class="muted">OpenAPI 3.0 Spec</span><a href="/openapi.json" target="_blank">/openapi.json</a></div>
             </div>
             <h3 class="mt">Gemini CLI / Antigravity MCP Config (stdio)</h3>
-            <pre id="mcp-snippet" class="log-box"></pre>
+            <pre id="mcp-snippet" class="log-box mt"></pre>
           </div>
         </section>
       </main>
