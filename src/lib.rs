@@ -1,7 +1,9 @@
 pub mod audit;
 pub mod config;
 pub mod error;
+pub mod kiosk;
 pub mod mcp;
 pub mod mode;
 pub mod server;
 pub mod system;
+pub mod tray;

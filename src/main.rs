@@ -1,3 +1,181 @@
-fn main() {
-    println!("lapserv");
+use std::process::Command;
+use std::sync::{Arc, Mutex};
+
+use clap::{Parser, Subcommand};
+
+use lapserv::audit::AuditLog;
+use lapserv::config::{ConfigStore, Mode};
+use lapserv::error::AppError;
+use lapserv::kiosk::launch_kiosk;
+use lapserv::mcp::run_stdio_mcp;
+use lapserv::mode::ModeEngine;
+use lapserv::server::{run_server, AppContext};
+use lapserv::system::power::{PowerOps, WinPowerOps};
+use lapserv::system::telemetry::TelemetryCollector;
+use lapserv::tray::spawn_tray;
+
+#[derive(Debug, Parser)]
+#[command(name = "lapserv", about = "Windows laptop Server/User mode controller and admin dashboard")]
+pub struct Cli {
+    #[command(subcommand)]
+    pub command: Commands,
+}
+
+#[derive(Debug, Subcommand, PartialEq, Eq)]
+pub enum Commands {
+    /// Start the LapServ daemon, tray icon, web dashboard, and HTTP/MCP server
+    Serve,
+    /// Open the dashboard in fullscreen kiosk mode
+    Kiosk,
+    /// Switch operating mode: server or user
+    Mode { target: String },
+    /// Print current mode and server status
+    Status,
+    /// Run MCP JSON-RPC bridge over stdio (for Gemini CLI / Antigravity)
+    Mcp,
+    /// Print the local admin Bearer token
+    Token,
+    /// Install an elevated logon Scheduled Task (LapServDaemon)
+    InstallTask,
+}
+
+#[tokio::main]
+async fn main() {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "lapserv=info".into()),
+        )
+        .init();
+
+    let cli = Cli::parse();
+    if let Err(e) = run_cli(cli.command).await {
+        eprintln!("Error: {e}");
+        std::process::exit(1);
+    }
+}
+
+async fn run_cli(cmd: Commands) -> Result<(), AppError> {
+    let store = ConfigStore::new(ConfigStore::default_dir());
+    let (cfg, state) = store.load_or_init()?;
+    let local_base = format!("http://{}", cfg.bind_addr.replace("0.0.0.0", "127.0.0.1"));
+
+    match cmd {
+        Commands::Token => {
+            println!("{}", cfg.auth_token);
+            Ok(())
+        }
+        Commands::Kiosk => launch_kiosk(&local_base, &cfg.auth_token),
+        Commands::Mcp => run_stdio_mcp(local_base, cfg.auth_token).await,
+        Commands::Mode { target } => {
+            let mode = match target.to_ascii_lowercase().as_str() {
+                "server" => Mode::Server,
+                "user" => Mode::User,
+                _ => return Err(AppError::BadRequest("mode must be 'server' or 'user'".into())),
+            };
+            let client = reqwest::Client::new();
+            let resp = client
+                .post(format!("{local_base}/api/mode"))
+                .bearer_auth(&cfg.auth_token)
+                .json(&serde_json::json!({ "mode": mode }))
+                .send()
+                .await
+                .map_err(|e| AppError::Internal(format!("lapserv serve not reachable: {e}")))?;
+            let text = resp.text().await.unwrap_or_default();
+            println!("{text}");
+            Ok(())
+        }
+        Commands::Status => {
+            let client = reqwest::Client::new();
+            let resp = client
+                .get(format!("{local_base}/api/status"))
+                .bearer_auth(&cfg.auth_token)
+                .send()
+                .await
+                .map_err(|e| AppError::Internal(format!("lapserv serve not reachable: {e}")))?;
+            let text = resp.text().await.unwrap_or_default();
+            println!("{text}");
+            Ok(())
+        }
+        Commands::InstallTask => {
+            let exe = std::env::current_exe()
+                .map_err(|e| AppError::Internal(format!("current_exe: {e}")))?;
+            let tr = format!("\"{}\" serve", exe.display());
+            let out = Command::new("schtasks.exe")
+                .args([
+                    "/Create",
+                    "/TN",
+                    "LapServDaemon",
+                    "/TR",
+                    &tr,
+                    "/SC",
+                    "ONLOGON",
+                    "/RL",
+                    "HIGHEST",
+                    "/F",
+                ])
+                .output()
+                .map_err(|e| AppError::Internal(format!("schtasks failed: {e}")))?;
+            if !out.status.success() {
+                return Err(AppError::ElevationRequired(
+                    String::from_utf8_lossy(&out.stderr).to_string(),
+                ));
+            }
+            println!("Scheduled task 'LapServDaemon' installed.");
+            Ok(())
+        }
+        Commands::Serve => {
+            let audit = AuditLog::new(store.audit_path());
+            let cfg_arc = Arc::new(Mutex::new(cfg.clone()));
+            let st_arc = Arc::new(Mutex::new(state));
+            let power: Arc<dyn PowerOps> = Arc::new(WinPowerOps);
+            let mode_engine = Arc::new(ModeEngine::new(
+                ConfigStore::new(store.base_dir.clone()),
+                audit.clone(),
+                cfg_arc.clone(),
+                st_arc.clone(),
+                power.clone(),
+            ));
+            if let Err(e) = mode_engine.reconcile_on_startup() {
+                tracing::warn!("Startup mode reconcile warning: {e}");
+            }
+            let ctx = Arc::new(AppContext {
+                store,
+                audit,
+                config: cfg_arc,
+                state: st_arc,
+                mode_engine,
+                telemetry: Arc::new(Mutex::new(TelemetryCollector::new())),
+                power,
+            });
+            spawn_tray(ctx.clone());
+            println!("LapServ dashboard: {local_base}/?token={}", cfg.auth_token);
+            println!("MCP Streamable HTTP: {local_base}/mcp");
+            run_server(ctx).await
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_cli_parses_all_subcommands() {
+        assert_eq!(Cli::parse_from(["lapserv", "serve"]).command, Commands::Serve);
+        assert_eq!(Cli::parse_from(["lapserv", "kiosk"]).command, Commands::Kiosk);
+        assert_eq!(
+            Cli::parse_from(["lapserv", "mode", "server"]).command,
+            Commands::Mode {
+                target: "server".into()
+            }
+        );
+        assert_eq!(Cli::parse_from(["lapserv", "status"]).command, Commands::Status);
+        assert_eq!(Cli::parse_from(["lapserv", "mcp"]).command, Commands::Mcp);
+        assert_eq!(Cli::parse_from(["lapserv", "token"]).command, Commands::Token);
+        assert_eq!(
+            Cli::parse_from(["lapserv", "install-task"]).command,
+            Commands::InstallTask
+        );
+    }
 }
