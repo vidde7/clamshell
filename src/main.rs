@@ -37,6 +37,10 @@ pub enum Commands {
     Token,
     /// Install an elevated logon Scheduled Task (LapServDaemon)
     InstallTask,
+    /// Create Desktop and Start Menu shortcuts for the native WebView2 app
+    InstallShortcuts,
+    /// Launch the native WebView2 desktop app
+    App,
 }
 
 #[tokio::main]
@@ -130,6 +134,49 @@ async fn run_cli(cmd: Commands) -> Result<(), AppError> {
             println!("Scheduled task 'LapServDaemon' installed.");
             Ok(())
         }
+        Commands::InstallShortcuts => {
+            let exe = std::env::current_exe()
+                .map_err(|e| AppError::Internal(format!("current_exe: {e}")))?;
+            let app_exe = exe.with_file_name("lapserv-app.exe");
+            let ps = "$ws = New-Object -ComObject WScript.Shell; \
+                 $desktop = [Environment]::GetFolderPath('Desktop'); \
+                 $startMenu = [Environment]::GetFolderPath('Programs'); \
+                 foreach ($dir in @($desktop, $startMenu)) { \
+                   $sc = $ws.CreateShortcut((Join-Path $dir 'LapServ.lnk')); \
+                   $sc.TargetPath = $env:LAPSERV_APP_EXE; \
+                   $sc.WorkingDirectory = $env:LAPSERV_DIR; \
+                   $sc.Description = 'LapServ Windows Server Control Plane'; \
+                   $sc.Save(); \
+                 }";
+            let out = Command::new("powershell")
+                .env("LAPSERV_APP_EXE", app_exe.to_string_lossy().as_ref())
+                .env(
+                    "LAPSERV_DIR",
+                    app_exe
+                        .parent()
+                        .map(|p| p.to_string_lossy().to_string())
+                        .unwrap_or_default(),
+                )
+                .args(["-NoProfile", "-Command", ps])
+                .output()
+                .map_err(|e| AppError::Internal(format!("create shortcuts failed: {e}")))?;
+            if !out.status.success() {
+                return Err(AppError::Internal(
+                    String::from_utf8_lossy(&out.stderr).to_string(),
+                ));
+            }
+            println!("Desktop and Start Menu shortcuts created for LapServ.");
+            Ok(())
+        }
+        Commands::App => {
+            let exe = std::env::current_exe()
+                .map_err(|e| AppError::Internal(format!("current_exe: {e}")))?;
+            let app_exe = exe.with_file_name("lapserv-app.exe");
+            Command::new(&app_exe)
+                .spawn()
+                .map_err(|e| AppError::Internal(format!("launch {}: {e}", app_exe.display())))?;
+            Ok(())
+        }
         Commands::Serve => {
             let audit = AuditLog::new(store.audit_path());
             let cfg_arc = Arc::new(Mutex::new(cfg.clone()));
@@ -183,5 +230,10 @@ mod tests {
             Cli::parse_from(["lapserv", "install-task"]).command,
             Commands::InstallTask
         );
+        assert_eq!(
+            Cli::parse_from(["lapserv", "install-shortcuts"]).command,
+            Commands::InstallShortcuts
+        );
+        assert_eq!(Cli::parse_from(["lapserv", "app"]).command, Commands::App);
     }
 }

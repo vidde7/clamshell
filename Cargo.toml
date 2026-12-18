@@ -2,7 +2,16 @@
 name = "lapserv"
 version = "0.1.0"
 edition = "2021"
-description = "Windows laptop server/user mode controller, fullscreen admin dashboard, and external MCP control plane"
+default-run = "lapserv"
+description = "Windows laptop server/user mode controller, native WebView2 app, fullscreen admin dashboard, and external MCP control plane"
+
+[[bin]]
+name = "lapserv"
+path = "src/main.rs"
+
+[[bin]]
+name = "lapserv-app"
+path = "src/bin/lapserv_app.rs"
 
 [dependencies]
 tokio = { version = "1", features = ["full"] }
@@ -16,6 +25,8 @@ sysinfo = "0.33"
 portable-pty = "0.8"
 clap = { version = "4", features = ["derive"] }
 tray-icon = "0.19"
+tao = "0.30"
+wry = "0.47"
 chrono = { version = "0.4", features = ["serde"] }
 rand = "0.8"
 thiserror = "2"
