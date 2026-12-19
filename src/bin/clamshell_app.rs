@@ -112,6 +112,12 @@ fn main() {
     let show_proxy = proxy.clone();
     let ipc_proxy = proxy.clone();
 
+    let show_proxy_fallback = proxy.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(900));
+        let _ = show_proxy_fallback.send_event(UserEvent::ShowWindow);
+    });
+
     let window = WindowBuilder::new()
         .with_title("Clamshell")
         .with_inner_size(LogicalSize::new(1360.0, 840.0))
@@ -150,7 +156,7 @@ fn main() {
     let icon = Icon::from_rgba(make_icon_rgba(), 16, 16).expect("tray icon");
     let _tray = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
-        .with_tooltip("Clamshell — Server / User Controller")
+        .with_tooltip("Clamshell - Server / User Controller")
         .with_icon(icon)
         .build()
         .expect("build tray");
