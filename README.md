@@ -13,6 +13,10 @@ I had a laptop I wanted to leave running as a home server, but I still wanted to
 
 So I made **Clamshell** in Rust to handle all of that with one switch. Turn on **Server Mode** when you want to close the lid and let it run in the corner, and switch back to **User Mode** when you want your normal laptop back.
 
+<p align="center">
+  <img src="./assets/screenshot.png" alt="Clamshell dashboard overview" width="100%" />
+</p>
+
 ## Download (Windows 11 x64)
 
 Grab the latest prebuilt zip from the **[Releases](https://github.com/vidde7/clamshell/releases/latest)** page, unzip it, and run `clamshell-app.exe`. No Rust toolchain needed.
