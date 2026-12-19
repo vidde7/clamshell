@@ -18,15 +18,15 @@ pub fn spawn_tray(ctx: Arc<AppContext>) {
         let item_quit = MenuItem::new("Quit Clamshell", true, None);
         let _ = menu.append_items(&[&item_kiosk, &item_server, &item_user, &item_quit]);
 
-        let rgba = make_icon_rgba();
-        let icon = match Icon::from_rgba(rgba, 16, 16) {
+        let rgba = include_bytes!("../assets/icon-32.rgba").to_vec();
+        let icon = match Icon::from_rgba(rgba, 32, 32) {
             Ok(i) => i,
             Err(_) => return,
         };
 
         let _tray = match TrayIconBuilder::new()
             .with_menu(Box::new(menu))
-            .with_tooltip("Clamshell — Server / User Controller")
+            .with_tooltip("Clamshell - Server / User Controller")
             .with_icon(icon)
             .build()
         {

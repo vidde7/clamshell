@@ -29,21 +29,7 @@ enum UserEvent {
 }
 
 fn make_icon_rgba() -> Vec<u8> {
-    let mut out = Vec::with_capacity(16 * 16 * 4);
-    for y in 0..16 {
-        for x in 0..16 {
-            let border = x == 0 || y == 0 || x == 15 || y == 15;
-            let inner = (4..12).contains(&x) && (4..12).contains(&y);
-            if border {
-                out.extend_from_slice(&[56, 189, 248, 255]);
-            } else if inner {
-                out.extend_from_slice(&[34, 197, 94, 255]);
-            } else {
-                out.extend_from_slice(&[9, 11, 16, 255]);
-            }
-        }
-    }
-    out
+    include_bytes!("../../assets/icon-32.rgba").to_vec()
 }
 
 fn wait_for_listen(addr: &str, timeout: Duration) {
@@ -118,8 +104,10 @@ fn main() {
         let _ = show_proxy_fallback.send_event(UserEvent::ShowWindow);
     });
 
+    let window_icon = tao::window::Icon::from_rgba(make_icon_rgba(), 32, 32).ok();
     let window = WindowBuilder::new()
         .with_title("Clamshell")
+        .with_window_icon(window_icon)
         .with_inner_size(LogicalSize::new(1360.0, 840.0))
         .with_visible(false)
         .build(&event_loop)
@@ -153,7 +141,7 @@ fn main() {
     let item_quit = MenuItem::new("Quit Clamshell", true, None);
     let _ = menu.append_items(&[&item_show, &item_fs, &item_server, &item_user, &item_quit]);
 
-    let icon = Icon::from_rgba(make_icon_rgba(), 16, 16).expect("tray icon");
+    let icon = Icon::from_rgba(make_icon_rgba(), 32, 32).expect("tray icon");
     let _tray = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_tooltip("Clamshell - Server / User Controller")
