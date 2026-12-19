@@ -17,9 +17,15 @@ So I made **Clamshell** in Rust to handle all of that with one switch. Turn on *
   <img src="./assets/screenshot.png" alt="Clamshell dashboard overview" width="100%" />
 </p>
 
-## Download (Windows 11 x64)
+## Install (Windows 11 x64)
 
-Grab the latest prebuilt zip from the **[Releases](https://github.com/vidde7/clamshell/releases/latest)** page, unzip it, and run `clamshell-app.exe`. No Rust toolchain needed.
+Quick PowerShell install (downloads the latest release zip, adds it to PATH, and creates shortcuts):
+
+```powershell
+irm https://raw.githubusercontent.com/vidde7/clamshell/main/install.ps1 | iex
+```
+
+Or download the prebuilt zip manually from the **[Releases](https://github.com/vidde7/clamshell/releases/latest)** page, unzip it, and run `clamshell-app.exe`. No Rust toolchain needed.
 
 ## What It Does
 

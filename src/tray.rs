@@ -69,21 +69,3 @@ pub fn spawn_tray(ctx: Arc<AppContext>) {
         }
     });
 }
-
-fn make_icon_rgba() -> Vec<u8> {
-    let mut out = Vec::with_capacity(16 * 16 * 4);
-    for y in 0..16 {
-        for x in 0..16 {
-            let border = x == 0 || y == 0 || x == 15 || y == 15;
-            let inner = (4..12).contains(&x) && (4..12).contains(&y);
-            if border {
-                out.extend_from_slice(&[56, 189, 248, 255]);
-            } else if inner {
-                out.extend_from_slice(&[34, 197, 94, 255]);
-            } else {
-                out.extend_from_slice(&[11, 15, 23, 255]);
-            }
-        }
-    }
-    out
-}
