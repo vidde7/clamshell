@@ -1,23 +1,27 @@
-# LapServ
+# Clamshell
 
-I built LapServ for my own Windows 11 home laptop server.
+I built Clamshell (formerly LapServ) for my own Windows 11 home laptop server.
 
 I had a laptop I wanted to leave running as a home server, but I still wanted to use it as a normal laptop whenever I needed to. Changing Windows power settings, stopping it from going to sleep when I closed the lid, closing extra background apps, and starting everything up by hand got old really fast.
 
-So I made **LapServ** in Rust to handle all of that with one switch. Turn on **Server Mode** when you want to close the lid and let it run in the corner, and switch back to **User Mode** when you want your normal laptop back.
+So I made **Clamshell** in Rust to handle all of that with one switch. Turn on **Server Mode** when you want to close the lid and let it run in the corner, and switch back to **User Mode** when you want your normal laptop back.
+
+## Download (Windows 11 x64)
+
+Grab the latest prebuilt zip from the **[Releases](https://github.com/vidde7/clamshell/releases/latest)** page, unzip it, and run `lapserv-app.exe`. No Rust toolchain needed.
 
 ## What It Does
 
 - **Server Mode & User Mode**
-  Before switching to Server Mode, LapServ saves your current Windows power plan, sleep timers, lid-close setting, and CPU limit. It then sets the laptop to stay awake with the lid closed, closes or pauses apps you don't need running, and starts your server services/containers. When you switch back to User Mode, it puts everything back to normal. It also remembers your last mode after a reboot.
+  Before switching to Server Mode, Clamshell saves your current Windows power plan, sleep timers, lid-close setting, and CPU limit. It then sets the laptop to stay awake with the lid closed, closes or pauses apps you don't need running, and starts your server services/containers. When you switch back to User Mode, it puts everything back to normal. It also remembers your last mode after a reboot.
 - **Desktop App + Tray + Web Dashboard**
   `lapserv-app.exe` gives you a clean Windows desktop app (built with WebView2) that minimizes to the system tray when you close the window. While it runs, you can also open the same dashboard from your phone or another PC over your home Wi-Fi or Tailscale.
 - **All Your Server Controls in One Place**
   Check live CPU, RAM, disk, battery, and network stats, manage running processes, Windows Services, Scheduled Tasks, Docker, and WSL2, browse files, inspect network ports and firewall rules, view logs, or open a built-in PowerShell/CMD terminal right in the dashboard.
 - **Optional Remote AI Control (MCP & OpenAPI)**
-  If you want to check on or manage your laptop server from an AI tool (like Gemini CLI or Antigravity), LapServ includes a built-in MCP server (`lapserv mcp` over stdio or `POST /mcp`) and `/openapi.json`. It uses its own `mcp_token` and lets you pick a safety level (`read_only`, `safe_actions`, or `full_admin`).
+  If you want to check on or manage your laptop server from an AI tool (like Gemini CLI or Antigravity), Clamshell includes a built-in MCP server (`lapserv mcp` over stdio or `POST /mcp`) and `/openapi.json`. It uses its own `mcp_token` and lets you pick a safety level (`read_only`, `safe_actions`, or `full_admin`).
 
-## How to Build & Run
+## Build From Source
 
 1. **Build the release binaries:**
    ```powershell
@@ -36,14 +40,14 @@ So I made **LapServ** in Rust to handle all of that with one switch. Turn on **S
 
 ### Useful CLI Commands
 
-- `lapserv serve` — Run in the background with the tray icon and web/MCP server
-- `lapserv app` — Open the native Windows desktop app
-- `lapserv kiosk` — Open the dashboard fullscreen in Edge/Chrome
-- `lapserv mode server` / `lapserv mode user` — Switch between Server Mode and User Mode
-- `lapserv status` — Check if LapServ is running and which mode it's in
-- `lapserv token` — Show your `admin_token` and `mcp_token`
-- `lapserv mcp` — Run the local MCP bridge over stdio
-- `lapserv install-task` — Set up a Windows Scheduled Task (`LapServDaemon`) so it starts automatically on login
+- `lapserv serve` - Run in the background with the tray icon and web/MCP server
+- `lapserv app` - Open the native Windows desktop app
+- `lapserv kiosk` - Open the dashboard fullscreen in Edge/Chrome
+- `lapserv mode server` / `lapserv mode user` - Switch between Server Mode and User Mode
+- `lapserv status` - Check if Clamshell is running and which mode it's in
+- `lapserv token` - Show your `admin_token` and `mcp_token`
+- `lapserv mcp` - Run the local MCP bridge over stdio
+- `lapserv install-task` - Set up a Windows Scheduled Task (`LapServDaemon`) so it starts automatically on login
 
 ## Accessing Over Your Home Network / Tailscale (and MCP)
 
@@ -59,7 +63,7 @@ If you want to open the dashboard or connect an MCP client from another device:
 
 2. Allow port `8420` through Windows Firewall (run in Admin PowerShell):
    ```powershell
-   New-NetFirewallRule -DisplayName "LapServ" -Direction Inbound -Protocol TCP -LocalPort 8420 -Action Allow
+   New-NetFirewallRule -DisplayName "Clamshell" -Direction Inbound -Protocol TCP -LocalPort 8420 -Action Allow
    ```
 
 3. Restart `lapserv-app.exe` (or `lapserv.exe serve`).
