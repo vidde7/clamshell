@@ -1,51 +1,67 @@
 # LapServ
 
-A self-contained Rust Windows 11 **Server / User Mode** controller, native **WebView2** desktop app, fullscreen-capable web admin dashboard, and external **MCP + OpenAPI** control plane.
+I built LapServ for my own Windows 11 home laptop server.
 
-## Features
+I had a laptop I wanted to leave running as a home server, but I still wanted to use it as a normal laptop whenever I needed to. Changing Windows power settings, stopping it from going to sleep when I closed the lid, closing extra background apps, and starting everything up by hand got old really fast.
 
-- **Server Mode vs. User Mode:** Snapshots your active Windows power scheme, sleep/display timeouts, lid-close action, and CPU cap before entering Server Mode (`never_sleep_ac`, `lid_close_do_nothing_ac`), trims/suspends configured user apps, starts configured services/containers, and cleanly restores everything on User Mode. Survives reboots in its last active mode.
-- **Native WebView2 Desktop App (`lapserv-app.exe`):** Clean graphical Windows app that runs the server + system tray in the background (closing the window minimizes to tray) while also serving the dashboard over HTTP/WebSocket for phone or LAN/Tailscale access.
-- **Full Server Admin Dashboard:** Live CPU/core/RAM/network/disk/battery telemetry, process manager & bloat trimmer, Windows Services & Scheduled Tasks, Docker & WSL2, storage & sandboxed file browser, network adapters/ports/firewall, interactive ConPTY PowerShell/CMD terminal (`xterm.js` bundled offline), Event Viewer + audit logs.
-- **External AI Control (Zero internal AI):** Built-in MCP server (`lapserv mcp` stdio + Streamable HTTP `POST /mcp`) and `/openapi.json` with separate `mcp_token` and `ai_policy` (`read_only`, `safe_actions`, `full_admin`).
+So I made **LapServ** in Rust to handle all of that with one switch. Turn on **Server Mode** when you want to close the lid and let it run in the corner, and switch back to **User Mode** when you want your normal laptop back.
 
-## Quick Start
+## What It Does
 
-Build:
-```powershell
-cargo build --release
-```
+- **Server Mode & User Mode**
+  Before switching to Server Mode, LapServ saves your current Windows power plan, sleep timers, lid-close setting, and CPU limit. It then sets the laptop to stay awake with the lid closed, closes or pauses apps you don't need running, and starts your server services/containers. When you switch back to User Mode, it puts everything back to normal. It also remembers your last mode after a reboot.
+- **Desktop App + Tray + Web Dashboard**
+  `lapserv-app.exe` gives you a clean Windows desktop app (built with WebView2) that minimizes to the system tray when you close the window. While it runs, you can also open the same dashboard from your phone or another PC over your home Wi-Fi or Tailscale.
+- **All Your Server Controls in One Place**
+  Check live CPU, RAM, disk, battery, and network stats, manage running processes, Windows Services, Scheduled Tasks, Docker, and WSL2, browse files, inspect network ports and firewall rules, view logs, or open a built-in PowerShell/CMD terminal right in the dashboard.
+- **Optional Remote AI Control (MCP & OpenAPI)**
+  If you want to check on or manage your laptop server from an AI tool (like Gemini CLI or Antigravity), LapServ includes a built-in MCP server (`lapserv mcp` over stdio or `POST /mcp`) and `/openapi.json`. It uses its own `mcp_token` and lets you pick a safety level (`read_only`, `safe_actions`, or `full_admin`).
 
-Launch the native Windows WebView2 app:
-```powershell
-.\target\release\lapserv-app.exe
-```
+## How to Build & Run
 
-Create Desktop & Start Menu shortcuts:
-```powershell
-.\target\release\lapserv.exe install-shortcuts
-```
+1. **Build the release binaries:**
+   ```powershell
+   cargo build --release
+   ```
 
-CLI commands:
-- `lapserv serve` — Run headless daemon + tray + HTTP/MCP server
-- `lapserv app` — Launch native WebView2 desktop app
-- `lapserv kiosk` — Open dashboard in Edge/Chrome fullscreen kiosk
-- `lapserv mode server` / `lapserv mode user` — Switch modes
-- `lapserv status` — Query running daemon status
-- `lapserv token` — Print `admin_token` and `mcp_token`
-- `lapserv mcp` — Run MCP JSON-RPC bridge over stdio
-- `lapserv install-task` — Install elevated logon Scheduled Task (`LapServDaemon`)
+2. **Start the desktop app:**
+   ```powershell
+   .\target\release\lapserv-app.exe
+   ```
 
-## Remote AI Connection (MCP over LAN / Tailscale)
+3. **Add Desktop & Start Menu shortcuts (optional):**
+   ```powershell
+   .\target\release\lapserv.exe install-shortcuts
+   ```
 
-1. Edit `%APPDATA%\lapserv\config.toml`:
+### Useful CLI Commands
+
+- `lapserv serve` — Run in the background with the tray icon and web/MCP server
+- `lapserv app` — Open the native Windows desktop app
+- `lapserv kiosk` — Open the dashboard fullscreen in Edge/Chrome
+- `lapserv mode server` / `lapserv mode user` — Switch between Server Mode and User Mode
+- `lapserv status` — Check if LapServ is running and which mode it's in
+- `lapserv token` — Show your `admin_token` and `mcp_token`
+- `lapserv mcp` — Run the local MCP bridge over stdio
+- `lapserv install-task` — Set up a Windows Scheduled Task (`LapServDaemon`) so it starts automatically on login
+
+## Accessing Over Your Home Network / Tailscale (and MCP)
+
+If you want to open the dashboard or connect an MCP client from another device:
+
+1. Open `%APPDATA%\lapserv\config.toml` and allow network connections:
    ```toml
    bind_addr = "0.0.0.0:8420"
-   # Optional: "read_only" | "safe_actions" (default) | "full_admin"
+   # Choose how much an AI client is allowed to do:
+   # "read_only" | "safe_actions" (default) | "full_admin"
    ai_policy = "safe_actions"
    ```
-2. Open port `8420` in Windows Firewall (Admin PowerShell):
+
+2. Allow port `8420` through Windows Firewall (run in Admin PowerShell):
    ```powershell
    New-NetFirewallRule -DisplayName "LapServ" -Direction Inbound -Protocol TCP -LocalPort 8420 -Action Allow
    ```
-3. Restart `lapserv-app.exe` (or `lapserv.exe serve`), then point any remote MCP client (Gemini CLI, Antigravity, etc.) at `http://<YOUR-LAPTOP-IP-OR-TAILSCALE-IP>:8420/mcp` with `Authorization: Bearer <mcp_token>` (get your token with `lapserv token` or in the **External AI / MCP** tab).
+
+3. Restart `lapserv-app.exe` (or `lapserv.exe serve`).
+   - Open `http://<YOUR-LAPTOP-IP>:8420` in a browser for the dashboard.
+   - For MCP clients, point them at `http://<YOUR-LAPTOP-IP>:8420/mcp` with the header `Authorization: Bearer <mcp_token>` (run `lapserv token` or check the **External AI / MCP** tab to copy your token).
