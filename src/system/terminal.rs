@@ -152,7 +152,7 @@ mod tests {
 
     #[test]
     fn test_pty_spawn_echo_and_exit() {
-        let out = spawn_pty_command("cmd.exe", &["/c", "echo lapserv_pty_ok"]).unwrap();
-        assert!(out.contains("lapserv_pty_ok"), "got: {out}");
+        let out = spawn_pty_command("cmd.exe", &["/c", "echo clamshell_pty_ok"]).unwrap();
+        assert!(out.contains("clamshell_pty_ok"), "got: {out}");
     }
 }

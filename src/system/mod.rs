@@ -8,7 +8,7 @@ pub mod storage;
 pub mod telemetry;
 pub mod terminal;
 
-/// Creates a `Command` with `CREATE_NO_WINDOW` (0x08000000) so GUI `lapserv-app.exe`
+/// Creates a `Command` with `CREATE_NO_WINDOW` (0x08000000) so GUI `clamshell-app.exe`
 /// never flashes console windows when running background system queries.
 pub fn bg_command(program: &str) -> std::process::Command {
     use std::os::windows::process::CommandExt;

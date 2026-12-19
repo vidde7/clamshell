@@ -5,7 +5,7 @@ pub async fn openapi_json() -> Json<Value> {
     Json(json!({
         "openapi": "3.0.3",
         "info": {
-            "title": "LapServ Control Plane API",
+            "title": "Clamshell Control Plane API",
             "version": "0.1.0",
             "description": "Windows laptop Server/User mode switcher, full server admin panel, and external AI MCP control plane."
         },
@@ -45,7 +45,7 @@ pub async fn openapi_json() -> Json<Value> {
             "/api/firewall": { "get": { "summary": "List Windows firewall rules" } },
             "/api/firewall/toggle": { "post": { "summary": "Enable or disable a Windows firewall rule" } },
             "/api/logs/events": { "get": { "summary": "Query Windows Event Logs" } },
-            "/api/logs/audit": { "get": { "summary": "Tail LapServ audit log" } },
+            "/api/logs/audit": { "get": { "summary": "Tail Clamshell audit log" } },
             "/api/power/{action}": { "post": { "summary": "Trigger screen_off, lock, sleep, reboot, or shutdown" } },
             "/mcp": { "post": { "summary": "MCP Streamable HTTP JSON-RPC endpoint" } }
         }

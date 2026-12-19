@@ -360,6 +360,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "clamshell"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "clap",
+ "futures-util",
+ "http-body-util",
+ "mime_guess",
+ "portable-pty",
+ "rand 0.8.8",
+ "reqwest",
+ "rust-embed",
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "tao",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml",
+ "tower",
+ "tower-http",
+ "tracing",
+ "tracing-subscriber",
+ "tray-icon",
+ "uuid",
+ "windows 0.58.0",
+ "wry",
+]
+
+[[package]]
 name = "clap"
 version = "4.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1705,38 +1737,6 @@ dependencies = [
  "indexmap 1.9.3",
  "matches",
  "selectors",
-]
-
-[[package]]
-name = "lapserv"
-version = "0.1.0"
-dependencies = [
- "axum",
- "chrono",
- "clap",
- "futures-util",
- "http-body-util",
- "mime_guess",
- "portable-pty",
- "rand 0.8.8",
- "reqwest",
- "rust-embed",
- "serde",
- "serde_json",
- "sysinfo",
- "tao",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "toml",
- "tower",
- "tower-http",
- "tracing",
- "tracing-subscriber",
- "tray-icon",
- "uuid",
- "windows 0.58.0",
- "wry",
 ]
 
 [[package]]

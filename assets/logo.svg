@@ -1,0 +1,11 @@
+<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#111113" stroke="#27272a" stroke-width="2"/>
+  <!-- Upper clamshell lid -->
+  <path d="M14 31C14 27.6863 16.6863 25 20 25H44C47.3137 25 50 27.6863 50 31V32H14V31Z" fill="#f4f4f5"/>
+  <!-- Base chassis -->
+  <rect x="11" y="35" width="42" height="8" rx="3.5" fill="#27272a" stroke="#52525b" stroke-width="1.5"/>
+  <!-- Server active status LED -->
+  <circle cx="45" cy="39" r="2" fill="#10b981"/>
+  <!-- Subtle hinge notch -->
+  <rect x="27" y="38.2" width="10" height="1.6" rx="0.8" fill="#71717a"/>
+</svg>

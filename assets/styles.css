@@ -49,7 +49,9 @@ code { font-family: var(--font-mono); font-size: 11.5px; color: var(--sub); back
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
 }
 .topbar-left, .topbar-right { display: flex; align-items: center; gap: 8px; }
-.brand { font-weight: 600; font-size: 13.5px; letter-spacing: -0.01em; margin-right: 4px; }
+.brand { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13.5px; letter-spacing: -0.01em; margin-right: 4px; }
+.brand-logo { width: 20px; height: 20px; border-radius: 5px; display: inline-block; vertical-align: middle; }
+.login-title { display: inline-flex; align-items: center; gap: 8px; }
 
 .tag {
   font-family: var(--font-mono); font-size: 11px; color: var(--sub);

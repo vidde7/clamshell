@@ -25,7 +25,7 @@ jobs:
           $tag = "${{ github.ref_name }}"
           $dir = "clamshell-$tag-windows-x64"
           New-Item -ItemType Directory -Path $dir -Force | Out-Null
-          Copy-Item "target/release/lapserv-app.exe", "target/release/lapserv.exe", "README.md", "LICENSE" $dir
+          Copy-Item "target/release/clamshell-app.exe", "target/release/clamshell.exe", "README.md", "LICENSE" $dir
           Compress-Archive -Path "$dir/*" -DestinationPath "$dir.zip"
           $hash = (Get-FileHash "$dir.zip" -Algorithm SHA256).Hash
           "$hash  $dir.zip" | Out-File -Encoding ascii "SHA256SUMS.txt"

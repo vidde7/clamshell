@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>LapServ</title>
+  <title>Clamshell</title>
+  <link rel="icon" type="image/svg+xml" href="/logo.svg" />
   <link rel="stylesheet" href="/vendor/xterm.css" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <div id="login-overlay" class="overlay hidden">
     <div class="login-card">
-      <div class="login-title">LapServ</div>
-      <p class="muted">Enter admin token (<code>lapserv token</code> or <code>config.toml</code>).</p>
+      <div class="login-title"><img src="/logo.svg" alt="" class="brand-logo" />Clamshell</div>
+      <p class="muted">Enter admin token (<code>clamshell token</code> or <code>config.toml</code>).</p>
       <input id="login-token" type="password" placeholder="Admin token" autocomplete="off" />
       <button id="login-btn" class="btn btn-primary full-w">Unlock</button>
       <div id="login-error" class="error-text"></div>
@@ -21,7 +22,7 @@
   <div class="app-shell">
     <header class="topbar">
       <div class="topbar-left">
-        <span class="brand">LapServ</span>
+        <span class="brand"><img src="/logo.svg" alt="" class="brand-logo" />Clamshell</span>
         <span id="host-badge" class="tag">--</span>
         <span id="elev-badge" class="tag">--</span>
       </div>
@@ -258,7 +259,7 @@
           </div>
           <div class="grid-2">
             <div class="card"><div class="card-title">Windows Event Log</div><div id="event-logs" class="log-list mt-sm"></div></div>
-            <div class="card"><div class="card-title">LapServ Audit Log</div><div id="audit-logs" class="log-list mt-sm"></div></div>
+            <div class="card"><div class="card-title">Clamshell Audit Log</div><div id="audit-logs" class="log-list mt-sm"></div></div>
           </div>
         </section>
 

@@ -1,17 +1,17 @@
 [package]
-name = "lapserv"
+name = "clamshell"
 version = "0.1.0"
 edition = "2021"
-default-run = "lapserv"
+default-run = "clamshell"
 description = "Windows laptop server/user mode controller, native WebView2 app, fullscreen admin dashboard, and external MCP control plane"
 
 [[bin]]
-name = "lapserv"
+name = "clamshell"
 path = "src/main.rs"
 
 [[bin]]
-name = "lapserv-app"
-path = "src/bin/lapserv_app.rs"
+name = "clamshell-app"
+path = "src/bin/clamshell_app.rs"
 
 [dependencies]
 tokio = { version = "1", features = ["full"] }

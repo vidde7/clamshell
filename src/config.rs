@@ -67,7 +67,7 @@ impl Default for ServerProfileConfig {
                 "PhoneExperienceHost.exe".into(),
             ],
             apps_allowlist: vec![
-                "lapserv.exe".into(),
+                "clamshell.exe".into(),
                 "explorer.exe".into(),
                 "msedge.exe".into(),
                 "chrome.exe".into(),
@@ -132,8 +132,8 @@ impl ConfigStore {
 
     pub fn default_dir() -> PathBuf {
         std::env::var_os("APPDATA")
-            .map(|p| PathBuf::from(p).join("lapserv"))
-            .unwrap_or_else(|| PathBuf::from("lapserv_data"))
+            .map(|p| PathBuf::from(p).join("clamshell"))
+            .unwrap_or_else(|| PathBuf::from("clamshell_data"))
     }
 
     pub fn config_path(&self) -> PathBuf {

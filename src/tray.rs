@@ -15,7 +15,7 @@ pub fn spawn_tray(ctx: Arc<AppContext>) {
         let item_kiosk = MenuItem::new("Open Fullscreen Dashboard", true, None);
         let item_server = MenuItem::new("Switch to Server Mode", true, None);
         let item_user = MenuItem::new("Switch to User Mode", true, None);
-        let item_quit = MenuItem::new("Quit LapServ", true, None);
+        let item_quit = MenuItem::new("Quit Clamshell", true, None);
         let _ = menu.append_items(&[&item_kiosk, &item_server, &item_user, &item_quit]);
 
         let rgba = make_icon_rgba();
@@ -26,7 +26,7 @@ pub fn spawn_tray(ctx: Arc<AppContext>) {
 
         let _tray = match TrayIconBuilder::new()
             .with_menu(Box::new(menu))
-            .with_tooltip("LapServ — Server / User Controller")
+            .with_tooltip("Clamshell — Server / User Controller")
             .with_icon(icon)
             .build()
         {

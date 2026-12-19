@@ -14,7 +14,7 @@ cargo build --release
 Run the desktop app locally:
 
 ```powershell
-.\target\release\lapserv-app.exe
+.\target\release\clamshell-app.exe
 ```
 
 ## Guidelines

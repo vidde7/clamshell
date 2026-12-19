@@ -3,19 +3,19 @@ use std::sync::{Arc, Mutex};
 
 use clap::{Parser, Subcommand};
 
-use lapserv::audit::AuditLog;
-use lapserv::config::{ConfigStore, Mode};
-use lapserv::error::AppError;
-use lapserv::kiosk::launch_kiosk;
-use lapserv::mcp::run_stdio_mcp;
-use lapserv::mode::ModeEngine;
-use lapserv::server::{run_server, AppContext};
-use lapserv::system::power::{PowerOps, WinPowerOps};
-use lapserv::system::telemetry::TelemetryCollector;
-use lapserv::tray::spawn_tray;
+use clamshell::audit::AuditLog;
+use clamshell::config::{ConfigStore, Mode};
+use clamshell::error::AppError;
+use clamshell::kiosk::launch_kiosk;
+use clamshell::mcp::run_stdio_mcp;
+use clamshell::mode::ModeEngine;
+use clamshell::server::{run_server, AppContext};
+use clamshell::system::power::{PowerOps, WinPowerOps};
+use clamshell::system::telemetry::TelemetryCollector;
+use clamshell::tray::spawn_tray;
 
 #[derive(Debug, Parser)]
-#[command(name = "lapserv", about = "Windows laptop Server/User mode controller and admin dashboard")]
+#[command(name = "clamshell", about = "Windows laptop Server/User mode controller and admin dashboard")]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Commands,
@@ -23,7 +23,7 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand, PartialEq, Eq)]
 pub enum Commands {
-    /// Start the LapServ daemon, tray icon, web dashboard, and HTTP/MCP server
+    /// Start the Clamshell daemon, tray icon, web dashboard, and HTTP/MCP server
     Serve,
     /// Open the dashboard in fullscreen kiosk mode
     Kiosk,
@@ -35,7 +35,7 @@ pub enum Commands {
     Mcp,
     /// Print the local admin Bearer token
     Token,
-    /// Install an elevated logon Scheduled Task (LapServDaemon)
+    /// Install an elevated logon Scheduled Task (ClamshellDaemon)
     InstallTask,
     /// Create Desktop and Start Menu shortcuts for the native WebView2 app
     InstallShortcuts,
@@ -48,7 +48,7 @@ async fn main() {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "lapserv=info".into()),
+                .unwrap_or_else(|_| "clamshell=info".into()),
         )
         .init();
 
@@ -85,7 +85,7 @@ async fn run_cli(cmd: Commands) -> Result<(), AppError> {
                 .json(&serde_json::json!({ "mode": mode }))
                 .send()
                 .await
-                .map_err(|e| AppError::Internal(format!("lapserv serve not reachable: {e}")))?;
+                .map_err(|e| AppError::Internal(format!("clamshell serve not reachable: {e}")))?;
             let status = resp.status();
             let text = resp.text().await.unwrap_or_default();
             if !status.is_success() {
@@ -101,7 +101,7 @@ async fn run_cli(cmd: Commands) -> Result<(), AppError> {
                 .bearer_auth(&cfg.auth_token)
                 .send()
                 .await
-                .map_err(|e| AppError::Internal(format!("lapserv serve not reachable: {e}")))?;
+                .map_err(|e| AppError::Internal(format!("clamshell serve not reachable: {e}")))?;
             let status = resp.status();
             let text = resp.text().await.unwrap_or_default();
             if !status.is_success() {
@@ -114,13 +114,13 @@ async fn run_cli(cmd: Commands) -> Result<(), AppError> {
             let exe = std::env::current_exe()
                 .map_err(|e| AppError::Internal(format!("current_exe: {e}")))?;
             let ps = format!(
-                "$a = New-ScheduledTaskAction -Execute $env:LAPSERV_EXE -Argument 'serve'; \
+                "$a = New-ScheduledTaskAction -Execute $env:CLAMSHELL_EXE -Argument 'serve'; \
                  $t = New-ScheduledTaskTrigger -AtLogOn; \
                  $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds 0); \
-                 Register-ScheduledTask -TaskName 'LapServDaemon' -Action $a -Trigger $t -Settings $s -RunLevel Highest -Force | Out-Null"
+                 Register-ScheduledTask -TaskName 'ClamshellDaemon' -Action $a -Trigger $t -Settings $s -RunLevel Highest -Force | Out-Null"
             );
             let out = Command::new("powershell")
-                .env("LAPSERV_EXE", exe.to_string_lossy().as_ref())
+                .env("CLAMSHELL_EXE", exe.to_string_lossy().as_ref())
                 .args(["-NoProfile", "-Command", &ps])
                 .output()
                 .map_err(|e| AppError::Internal(format!("Register-ScheduledTask failed: {e}")))?;
@@ -131,27 +131,27 @@ async fn run_cli(cmd: Commands) -> Result<(), AppError> {
                 }
                 return Err(AppError::Internal(err));
             }
-            println!("Scheduled task 'LapServDaemon' installed.");
+            println!("Scheduled task 'ClamshellDaemon' installed.");
             Ok(())
         }
         Commands::InstallShortcuts => {
             let exe = std::env::current_exe()
                 .map_err(|e| AppError::Internal(format!("current_exe: {e}")))?;
-            let app_exe = exe.with_file_name("lapserv-app.exe");
+            let app_exe = exe.with_file_name("clamshell-app.exe");
             let ps = "$ws = New-Object -ComObject WScript.Shell; \
                  $desktop = [Environment]::GetFolderPath('Desktop'); \
                  $startMenu = [Environment]::GetFolderPath('Programs'); \
                  foreach ($dir in @($desktop, $startMenu)) { \
-                   $sc = $ws.CreateShortcut((Join-Path $dir 'LapServ.lnk')); \
-                   $sc.TargetPath = $env:LAPSERV_APP_EXE; \
-                   $sc.WorkingDirectory = $env:LAPSERV_DIR; \
-                   $sc.Description = 'LapServ Windows Server Control Plane'; \
+                   $sc = $ws.CreateShortcut((Join-Path $dir 'Clamshell.lnk')); \
+                   $sc.TargetPath = $env:CLAMSHELL_APP_EXE; \
+                   $sc.WorkingDirectory = $env:CLAMSHELL_DIR; \
+                   $sc.Description = 'Clamshell Windows Server Control Plane'; \
                    $sc.Save(); \
                  }";
             let out = Command::new("powershell")
-                .env("LAPSERV_APP_EXE", app_exe.to_string_lossy().as_ref())
+                .env("CLAMSHELL_APP_EXE", app_exe.to_string_lossy().as_ref())
                 .env(
-                    "LAPSERV_DIR",
+                    "CLAMSHELL_DIR",
                     app_exe
                         .parent()
                         .map(|p| p.to_string_lossy().to_string())
@@ -165,13 +165,13 @@ async fn run_cli(cmd: Commands) -> Result<(), AppError> {
                     String::from_utf8_lossy(&out.stderr).to_string(),
                 ));
             }
-            println!("Desktop and Start Menu shortcuts created for LapServ.");
+            println!("Desktop and Start Menu shortcuts created for Clamshell.");
             Ok(())
         }
         Commands::App => {
             let exe = std::env::current_exe()
                 .map_err(|e| AppError::Internal(format!("current_exe: {e}")))?;
-            let app_exe = exe.with_file_name("lapserv-app.exe");
+            let app_exe = exe.with_file_name("clamshell-app.exe");
             Command::new(&app_exe)
                 .spawn()
                 .map_err(|e| AppError::Internal(format!("launch {}: {e}", app_exe.display())))?;
@@ -202,7 +202,7 @@ async fn run_cli(cmd: Commands) -> Result<(), AppError> {
                 power,
             });
             spawn_tray(ctx.clone());
-            println!("LapServ dashboard: {local_base}/?token={}", cfg.auth_token);
+            println!("Clamshell dashboard: {local_base}/?token={}", cfg.auth_token);
             println!("MCP Streamable HTTP: {local_base}/mcp");
             run_server(ctx).await
         }
@@ -215,25 +215,25 @@ mod tests {
 
     #[test]
     fn test_cli_parses_all_subcommands() {
-        assert_eq!(Cli::parse_from(["lapserv", "serve"]).command, Commands::Serve);
-        assert_eq!(Cli::parse_from(["lapserv", "kiosk"]).command, Commands::Kiosk);
+        assert_eq!(Cli::parse_from(["clamshell", "serve"]).command, Commands::Serve);
+        assert_eq!(Cli::parse_from(["clamshell", "kiosk"]).command, Commands::Kiosk);
         assert_eq!(
-            Cli::parse_from(["lapserv", "mode", "server"]).command,
+            Cli::parse_from(["clamshell", "mode", "server"]).command,
             Commands::Mode {
                 target: "server".into()
             }
         );
-        assert_eq!(Cli::parse_from(["lapserv", "status"]).command, Commands::Status);
-        assert_eq!(Cli::parse_from(["lapserv", "mcp"]).command, Commands::Mcp);
-        assert_eq!(Cli::parse_from(["lapserv", "token"]).command, Commands::Token);
+        assert_eq!(Cli::parse_from(["clamshell", "status"]).command, Commands::Status);
+        assert_eq!(Cli::parse_from(["clamshell", "mcp"]).command, Commands::Mcp);
+        assert_eq!(Cli::parse_from(["clamshell", "token"]).command, Commands::Token);
         assert_eq!(
-            Cli::parse_from(["lapserv", "install-task"]).command,
+            Cli::parse_from(["clamshell", "install-task"]).command,
             Commands::InstallTask
         );
         assert_eq!(
-            Cli::parse_from(["lapserv", "install-shortcuts"]).command,
+            Cli::parse_from(["clamshell", "install-shortcuts"]).command,
             Commands::InstallShortcuts
         );
-        assert_eq!(Cli::parse_from(["lapserv", "app"]).command, Commands::App);
+        assert_eq!(Cli::parse_from(["clamshell", "app"]).command, Commands::App);
     }
 }

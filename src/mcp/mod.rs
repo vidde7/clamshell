@@ -35,7 +35,7 @@ impl McpHandler {
                 "result": {
                     "protocolVersion": "2025-03-26",
                     "capabilities": { "tools": {} },
-                    "serverInfo": { "name": "lapserv", "version": "0.1.0" }
+                    "serverInfo": { "name": "clamshell", "version": "0.1.0" }
                 }
             }),
             "notifications/initialized" => Value::Null,
@@ -160,7 +160,7 @@ pub async fn run_stdio_mcp(base_url: String, token: String) -> Result<(), AppErr
             .json(&req)
             .send()
             .await
-            .map_err(|e| AppError::Internal(format!("lapserv serve unreachable at {url}: {e}")))?;
+            .map_err(|e| AppError::Internal(format!("clamshell serve unreachable at {url}: {e}")))?;
         if resp.status() == reqwest::StatusCode::ACCEPTED {
             continue;
         }
@@ -251,7 +251,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let h = McpHandler::new(make_ctx(&dir, AiPolicy::SafeActions));
         let init = h.handle_jsonrpc(json!({"jsonrpc":"2.0","id":1,"method":"initialize"}));
-        assert_eq!(init["result"]["serverInfo"]["name"], "lapserv");
+        assert_eq!(init["result"]["serverInfo"]["name"], "clamshell");
         let list = h.handle_jsonrpc(json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}));
         assert!(!list["result"]["tools"].as_array().unwrap().is_empty());
     }

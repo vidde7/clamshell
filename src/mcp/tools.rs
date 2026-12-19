@@ -198,7 +198,7 @@ pub fn tool_definitions() -> Value {
         },
         {
             "name": "get_audit_logs",
-            "description": "Tail LapServ's internal audit log.",
+            "description": "Tail Clamshell's internal audit log.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "limit": { "type": "integer" } }

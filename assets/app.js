@@ -328,19 +328,19 @@ async function initSession() {
   $("#mcp-remote-urls").textContent = remoteUrls.length ? remoteUrls.join("  |  ") : "No non-loopback IPv4 detected";
 
   $("#mcp-remote-steps").textContent =
-`# 1. Edit %APPDATA%\\lapserv\\config.toml:
+`# 1. Edit %APPDATA%\\clamshell\\config.toml:
 bind_addr = "0.0.0.0:${port}"
 # Optional: set ai_policy = "full_admin" if AI should run commands/edit files/reboot (default: "safe_actions")
 
 # 2. Allow port ${port} in Windows Firewall (Admin PowerShell):
-New-NetFirewallRule -DisplayName "LapServ" -Direction Inbound -Protocol TCP -LocalPort ${port} -Action Allow
+New-NetFirewallRule -DisplayName "Clamshell" -Direction Inbound -Protocol TCP -LocalPort ${port} -Action Allow
 
-# 3. Restart LapServ, then test from another device:
+# 3. Restart Clamshell, then test from another device:
 curl -X POST ${primaryRemote} -H "Authorization: Bearer ${st.mcp_token}" -H "Content-Type: application/json" -d "{\\"jsonrpc\\":\\"2.0\\",\\"id\\":1,\\"method\\":\\"tools/list\\"}"`;
 
   $("#mcp-remote-snippet").textContent = JSON.stringify({
     mcpServers: {
-      "lapserv-remote": {
+      "clamshell-remote": {
         url: primaryRemote,
         headers: {
           Authorization: `Bearer ${st.mcp_token}`,
@@ -351,7 +351,7 @@ curl -X POST ${primaryRemote} -H "Authorization: Bearer ${st.mcp_token}" -H "Con
 
   $("#mcp-snippet").textContent = JSON.stringify({
     mcpServers: {
-      lapserv: { command: "lapserv.exe", args: ["mcp"] },
+      clamshell: { command: "clamshell.exe", args: ["mcp"] },
     },
   }, null, 2);
   if (st.allowed_roots?.length) state.currentDir = st.allowed_roots[0];

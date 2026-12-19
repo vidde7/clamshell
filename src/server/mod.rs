@@ -37,7 +37,7 @@ pub async fn run_server(ctx: Arc<AppContext>) -> Result<(), AppError> {
     let listener = tokio::net::TcpListener::bind(&bind_addr)
         .await
         .map_err(|e| AppError::Internal(format!("Bind {bind_addr} failed: {e}")))?;
-    tracing::info!("LapServ listening on http://{bind_addr}");
+    tracing::info!("Clamshell listening on http://{bind_addr}");
     axum::serve(listener, build_router(ctx))
         .await
         .map_err(|e| AppError::Internal(format!("Server error: {e}")))?;

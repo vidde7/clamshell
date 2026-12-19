@@ -116,7 +116,7 @@ pub fn list_scheduled_tasks() -> Result<Vec<ScheduledTaskInfo>, AppError> {
         .args([
             "-NoProfile",
             "-Command",
-            "Get-ScheduledTask | Where-Object {$_.TaskPath -eq '\\' -or $_.TaskPath -like '\\LapServ*'} | Select-Object TaskName,State | ConvertTo-Json -Compress",
+            "Get-ScheduledTask | Where-Object {$_.TaskPath -eq '\\' -or $_.TaskPath -like '\\Clamshell*'} | Select-Object TaskName,State | ConvertTo-Json -Compress",
         ])
         .output()
         .map_err(|e| AppError::Internal(format!("Get-ScheduledTask failed: {e}")))?;

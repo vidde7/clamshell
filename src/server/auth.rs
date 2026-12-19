@@ -16,7 +16,7 @@ fn extract_bearer_or_cookie_or_query(req: &Request) -> Option<String> {
     }
     if let Some(cookie_hdr) = req.headers().get(COOKIE).and_then(|v| v.to_str().ok()) {
         for part in cookie_hdr.split(';') {
-            if let Some(val) = part.trim().strip_prefix("lapserv_session=") {
+            if let Some(val) = part.trim().strip_prefix("clamshell_session=") {
                 return Some(val.trim().to_string());
             }
         }

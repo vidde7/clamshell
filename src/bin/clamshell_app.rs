@@ -12,12 +12,12 @@ use tray_icon::menu::{Menu, MenuEvent, MenuItem};
 use tray_icon::{Icon, TrayIconBuilder};
 use wry::{PageLoadEvent, WebViewBuilder};
 
-use lapserv::audit::AuditLog;
-use lapserv::config::ConfigStore;
-use lapserv::mode::ModeEngine;
-use lapserv::server::{run_server, AppContext};
-use lapserv::system::power::{PowerOps, WinPowerOps};
-use lapserv::system::telemetry::TelemetryCollector;
+use clamshell::audit::AuditLog;
+use clamshell::config::ConfigStore;
+use clamshell::mode::ModeEngine;
+use clamshell::server::{run_server, AppContext};
+use clamshell::system::power::{PowerOps, WinPowerOps};
+use clamshell::system::telemetry::TelemetryCollector;
 
 enum UserEvent {
     ShowWindow,
@@ -60,12 +60,12 @@ fn main() {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "lapserv=info".into()),
+                .unwrap_or_else(|_| "clamshell=info".into()),
         )
         .init();
 
     let store = ConfigStore::new(ConfigStore::default_dir());
-    let (cfg, state) = store.load_or_init().expect("failed to load lapserv config");
+    let (cfg, state) = store.load_or_init().expect("failed to load clamshell config");
     let local_host_port = cfg.bind_addr.replace("0.0.0.0", "127.0.0.1");
     let url = format!("http://{local_host_port}/?token={}", cfg.auth_token);
 
@@ -113,7 +113,7 @@ fn main() {
     let ipc_proxy = proxy.clone();
 
     let window = WindowBuilder::new()
-        .with_title("LapServ")
+        .with_title("Clamshell")
         .with_inner_size(LogicalSize::new(1360.0, 840.0))
         .with_visible(false)
         .build(&event_loop)
@@ -144,13 +144,13 @@ fn main() {
     let item_fs = MenuItem::new("Toggle Fullscreen", true, None);
     let item_server = MenuItem::new("Switch to Server Mode", true, None);
     let item_user = MenuItem::new("Switch to User Mode", true, None);
-    let item_quit = MenuItem::new("Quit LapServ", true, None);
+    let item_quit = MenuItem::new("Quit Clamshell", true, None);
     let _ = menu.append_items(&[&item_show, &item_fs, &item_server, &item_user, &item_quit]);
 
     let icon = Icon::from_rgba(make_icon_rgba(), 16, 16).expect("tray icon");
     let _tray = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
-        .with_tooltip("LapServ — Server / User Controller")
+        .with_tooltip("Clamshell — Server / User Controller")
         .with_icon(icon)
         .build()
         .expect("build tray");
@@ -202,9 +202,9 @@ fn main() {
                 }
                 UserEvent::Elevate => {
                     if let Ok(exe) = std::env::current_exe() {
-                        let ok = lapserv::system::bg_command("powershell")
-                            .env("LAPSERV_EXE", exe.to_string_lossy().as_ref())
-                            .args(["-NoProfile", "-Command", "Start-Process -FilePath $env:LAPSERV_EXE -Verb RunAs"])
+                        let ok = clamshell::system::bg_command("powershell")
+                            .env("CLAMSHELL_EXE", exe.to_string_lossy().as_ref())
+                            .args(["-NoProfile", "-Command", "Start-Process -FilePath $env:CLAMSHELL_EXE -Verb RunAs"])
                             .spawn()
                             .is_ok();
                         if ok {

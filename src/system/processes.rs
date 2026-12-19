@@ -21,7 +21,7 @@ const CRITICAL_PROCS: &[&str] = &[
     "dwm.exe",
     "fontdrvhost.exe",
     "memory compression",
-    "lapserv.exe",
+    "clamshell.exe",
 ];
 
 #[derive(Debug, Clone, Serialize)]
@@ -236,14 +236,14 @@ mod tests {
     #[test]
     fn test_trim_never_touches_self_or_critical_windows_procs() {
         let procs = vec![
-            ProcessInfo { pid: 100, name: "lapserv.exe".into(), cpu_pct: 0.5, memory_bytes: 10, status: "Run".into() },
+            ProcessInfo { pid: 100, name: "clamshell.exe".into(), cpu_pct: 0.5, memory_bytes: 10, status: "Run".into() },
             ProcessInfo { pid: 200, name: "csrss.exe".into(), cpu_pct: 0.1, memory_bytes: 10, status: "Run".into() },
             ProcessInfo { pid: 300, name: "lsass.exe".into(), cpu_pct: 0.1, memory_bytes: 10, status: "Run".into() },
             ProcessInfo { pid: 400, name: "dwm.exe".into(), cpu_pct: 1.0, memory_bytes: 10, status: "Run".into() },
             ProcessInfo { pid: 500, name: "chrome.exe".into(), cpu_pct: 5.0, memory_bytes: 10, status: "Run".into() },
         ];
         let denylist = vec![
-            "lapserv.exe".into(),
+            "clamshell.exe".into(),
             "csrss.exe".into(),
             "lsass.exe".into(),
             "dwm.exe".into(),

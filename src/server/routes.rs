@@ -118,7 +118,7 @@ async fn post_login(
     if body.token.trim() != expected {
         return Err(AppError::Unauthorized("Invalid token".into()));
     }
-    let cookie = format!("lapserv_session={expected}; HttpOnly; SameSite=Lax; Path=/");
+    let cookie = format!("clamshell_session={expected}; HttpOnly; SameSite=Lax; Path=/");
     let mut resp = Json(json!({ "ok": true })).into_response();
     resp.headers_mut().insert(
         SET_COOKIE,

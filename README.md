@@ -1,10 +1,13 @@
-# Clamshell
+<p align="left">
+  <img src="./assets/logo.svg" alt="Clamshell logo" width="44" align="absmiddle" />
+  &nbsp;<strong>Clamshell</strong>
+</p>
 
 [![CI](https://github.com/vidde7/clamshell/actions/workflows/ci.yml/badge.svg)](https://github.com/vidde7/clamshell/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/vidde7/clamshell?color=58a6ff)](https://github.com/vidde7/clamshell/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-I built Clamshell (formerly LapServ) for my own Windows 11 home laptop server.
+I built Clamshell for my own Windows 11 home laptop server.
 
 I had a laptop I wanted to leave running as a home server, but I still wanted to use it as a normal laptop whenever I needed to. Changing Windows power settings, stopping it from going to sleep when I closed the lid, closing extra background apps, and starting everything up by hand got old really fast.
 
@@ -12,18 +15,18 @@ So I made **Clamshell** in Rust to handle all of that with one switch. Turn on *
 
 ## Download (Windows 11 x64)
 
-Grab the latest prebuilt zip from the **[Releases](https://github.com/vidde7/clamshell/releases/latest)** page, unzip it, and run `lapserv-app.exe`. No Rust toolchain needed.
+Grab the latest prebuilt zip from the **[Releases](https://github.com/vidde7/clamshell/releases/latest)** page, unzip it, and run `clamshell-app.exe`. No Rust toolchain needed.
 
 ## What It Does
 
 - **Server Mode & User Mode**
   Before switching to Server Mode, Clamshell saves your current Windows power plan, sleep timers, lid-close setting, and CPU limit. It then sets the laptop to stay awake with the lid closed, closes or pauses apps you don't need running, and starts your server services/containers. When you switch back to User Mode, it puts everything back to normal. It also remembers your last mode after a reboot.
 - **Desktop App + Tray + Web Dashboard**
-  `lapserv-app.exe` gives you a clean Windows desktop app (built with WebView2) that minimizes to the system tray when you close the window. While it runs, you can also open the same dashboard from your phone or another PC over your home Wi-Fi or Tailscale.
+  `clamshell-app.exe` gives you a clean Windows desktop app (built with WebView2) that minimizes to the system tray when you close the window. While it runs, you can also open the same dashboard from your phone or another PC over your home Wi-Fi or Tailscale.
 - **All Your Server Controls in One Place**
   Check live CPU, RAM, disk, battery, and network stats, manage running processes, Windows Services, Scheduled Tasks, Docker, and WSL2, browse files, inspect network ports and firewall rules, view logs, or open a built-in PowerShell/CMD terminal right in the dashboard.
 - **Optional Remote AI Control (MCP & OpenAPI)**
-  If you want to check on or manage your laptop server from an AI tool (like Gemini CLI or Antigravity), Clamshell includes a built-in MCP server (`lapserv mcp` over stdio or `POST /mcp`) and `/openapi.json`. It uses its own `mcp_token` and lets you pick a safety level (`read_only`, `safe_actions`, or `full_admin`).
+  If you want to check on or manage your laptop server from an AI tool (like Gemini CLI or Antigravity), Clamshell includes a built-in MCP server (`clamshell mcp` over stdio or `POST /mcp`) and `/openapi.json`. It uses its own `mcp_token` and lets you pick a safety level (`read_only`, `safe_actions`, or `full_admin`).
 
 ## Build From Source
 
@@ -34,30 +37,30 @@ Grab the latest prebuilt zip from the **[Releases](https://github.com/vidde7/cla
 
 2. **Start the desktop app:**
    ```powershell
-   .\target\release\lapserv-app.exe
+   .\target\release\clamshell-app.exe
    ```
 
 3. **Add Desktop & Start Menu shortcuts (optional):**
    ```powershell
-   .\target\release\lapserv.exe install-shortcuts
+   .\target\release\clamshell.exe install-shortcuts
    ```
 
 ### Useful CLI Commands
 
-- `lapserv serve` - Run in the background with the tray icon and web/MCP server
-- `lapserv app` - Open the native Windows desktop app
-- `lapserv kiosk` - Open the dashboard fullscreen in Edge/Chrome
-- `lapserv mode server` / `lapserv mode user` - Switch between Server Mode and User Mode
-- `lapserv status` - Check if Clamshell is running and which mode it's in
-- `lapserv token` - Show your `admin_token` and `mcp_token`
-- `lapserv mcp` - Run the local MCP bridge over stdio
-- `lapserv install-task` - Set up a Windows Scheduled Task (`LapServDaemon`) so it starts automatically on login
+- `clamshell serve` - Run in the background with the tray icon and web/MCP server
+- `clamshell app` - Open the native Windows desktop app
+- `clamshell kiosk` - Open the dashboard fullscreen in Edge/Chrome
+- `clamshell mode server` / `clamshell mode user` - Switch between Server Mode and User Mode
+- `clamshell status` - Check if Clamshell is running and which mode it's in
+- `clamshell token` - Show your `admin_token` and `mcp_token`
+- `clamshell mcp` - Run the local MCP bridge over stdio
+- `clamshell install-task` - Set up a Windows Scheduled Task (`ClamshellDaemon`) so it starts automatically on login
 
 ## Accessing Over Your Home Network / Tailscale (and MCP)
 
 If you want to open the dashboard or connect an MCP client from another device:
 
-1. Open `%APPDATA%\lapserv\config.toml` and allow network connections:
+1. Open `%APPDATA%\clamshell\config.toml` and allow network connections:
    ```toml
    bind_addr = "0.0.0.0:8420"
    # Choose how much an AI client is allowed to do:
@@ -70,6 +73,6 @@ If you want to open the dashboard or connect an MCP client from another device:
    New-NetFirewallRule -DisplayName "Clamshell" -Direction Inbound -Protocol TCP -LocalPort 8420 -Action Allow
    ```
 
-3. Restart `lapserv-app.exe` (or `lapserv.exe serve`).
+3. Restart `clamshell-app.exe` (or `clamshell.exe serve`).
    - Open `http://<YOUR-LAPTOP-IP>:8420` in a browser for the dashboard.
-   - For MCP clients, point them at `http://<YOUR-LAPTOP-IP>:8420/mcp` with the header `Authorization: Bearer <mcp_token>` (run `lapserv token` or check the **External AI / MCP** tab to copy your token).
+   - For MCP clients, point them at `http://<YOUR-LAPTOP-IP>:8420/mcp` with the header `Authorization: Bearer <mcp_token>` (run `clamshell token` or check the **External AI / MCP** tab to copy your token).
