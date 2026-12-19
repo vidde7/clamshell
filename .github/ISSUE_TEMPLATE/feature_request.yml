@@ -1,0 +1,11 @@
+name: Feature Request
+description: Suggest a new feature or improvement for Clamshell
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to see?
+      placeholder: Explain the use case and what you want Clamshell to do.
+    validations:
+      required: true

@@ -1,5 +1,9 @@
 # Clamshell
 
+[![CI](https://github.com/vidde7/clamshell/actions/workflows/ci.yml/badge.svg)](https://github.com/vidde7/clamshell/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/vidde7/clamshell?color=58a6ff)](https://github.com/vidde7/clamshell/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 I built Clamshell (formerly LapServ) for my own Windows 11 home laptop server.
 
 I had a laptop I wanted to leave running as a home server, but I still wanted to use it as a normal laptop whenever I needed to. Changing Windows power settings, stopping it from going to sleep when I closed the lid, closing extra background apps, and starting everything up by hand got old really fast.

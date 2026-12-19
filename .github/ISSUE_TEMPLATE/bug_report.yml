@@ -1,0 +1,23 @@
+name: Bug Report
+description: Report something broken in Clamshell
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      placeholder: Describe what went wrong and how to reproduce it.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Clamshell version & Windows build
+      placeholder: e.g. v1.0.0, Windows 11 23H2
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or error output (optional)
+      render: text

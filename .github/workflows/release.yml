@@ -1,0 +1,38 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run tests
+        run: cargo test
+      - name: Build release binaries
+        run: cargo build --release
+      - name: Package Windows zip
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $dir = "clamshell-$tag-windows-x64"
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          Copy-Item "target/release/lapserv-app.exe", "target/release/lapserv.exe", "README.md", "LICENSE" $dir
+          Compress-Archive -Path "$dir/*" -DestinationPath "$dir.zip"
+          $hash = (Get-FileHash "$dir.zip" -Algorithm SHA256).Hash
+          "$hash  $dir.zip" | Out-File -Encoding ascii "SHA256SUMS.txt"
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            clamshell-${{ github.ref_name }}-windows-x64.zip
+            SHA256SUMS.txt
