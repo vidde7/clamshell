@@ -1,6 +1,6 @@
 [package]
 name = "clamshell"
-version = "1.0.2"
+version = "1.0.3"
 edition = "2021"
 default-run = "clamshell"
 description = "Windows laptop server/user mode controller, native WebView2 app, fullscreen admin dashboard, and external MCP control plane"
