@@ -15,7 +15,7 @@ use clamshell::system::telemetry::TelemetryCollector;
 use clamshell::tray::spawn_tray;
 
 #[derive(Debug, Parser)]
-#[command(name = "clamshell", about = "Windows laptop Server/User mode controller and admin dashboard")]
+#[command(name = "clamshell", version, about = "Windows laptop Server/User mode controller and admin dashboard")]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Commands,
@@ -35,8 +35,12 @@ pub enum Commands {
     Mcp,
     /// Print the local admin Bearer token
     Token,
+    /// Print the path to config.toml
+    ConfigPath,
     /// Install an elevated logon Scheduled Task (ClamshellDaemon)
     InstallTask,
+    /// Remove the ClamshellDaemon Scheduled Task
+    UninstallTask,
     /// Create Desktop and Start Menu shortcuts for the native WebView2 app
     InstallShortcuts,
     /// Launch the native WebView2 desktop app
@@ -110,6 +114,10 @@ async fn run_cli(cmd: Commands) -> Result<(), AppError> {
             println!("{text}");
             Ok(())
         }
+        Commands::ConfigPath => {
+            println!("{}", store.config_path().display());
+            Ok(())
+        }
         Commands::InstallTask => {
             let exe = std::env::current_exe()
                 .map_err(|e| AppError::Internal(format!("current_exe: {e}")))?;
@@ -132,6 +140,22 @@ async fn run_cli(cmd: Commands) -> Result<(), AppError> {
                 return Err(AppError::Internal(err));
             }
             println!("Scheduled task 'ClamshellDaemon' installed.");
+            Ok(())
+        }
+        Commands::UninstallTask => {
+            let ps = "Unregister-ScheduledTask -TaskName 'ClamshellDaemon' -Confirm:$false";
+            let out = Command::new("powershell")
+                .args(["-NoProfile", "-Command", ps])
+                .output()
+                .map_err(|e| AppError::Internal(format!("Unregister-ScheduledTask failed: {e}")))?;
+            if !out.status.success() {
+                let err = String::from_utf8_lossy(&out.stderr).to_string();
+                if err.to_ascii_lowercase().contains("access") {
+                    return Err(AppError::ElevationRequired(err));
+                }
+                return Err(AppError::Internal(err));
+            }
+            println!("Scheduled task 'ClamshellDaemon' removed.");
             Ok(())
         }
         Commands::InstallShortcuts => {
@@ -227,8 +251,16 @@ mod tests {
         assert_eq!(Cli::parse_from(["clamshell", "mcp"]).command, Commands::Mcp);
         assert_eq!(Cli::parse_from(["clamshell", "token"]).command, Commands::Token);
         assert_eq!(
+            Cli::parse_from(["clamshell", "config-path"]).command,
+            Commands::ConfigPath
+        );
+        assert_eq!(
             Cli::parse_from(["clamshell", "install-task"]).command,
             Commands::InstallTask
+        );
+        assert_eq!(
+            Cli::parse_from(["clamshell", "uninstall-task"]).command,
+            Commands::UninstallTask
         );
         assert_eq!(
             Cli::parse_from(["clamshell", "install-shortcuts"]).command,

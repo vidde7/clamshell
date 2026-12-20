@@ -63,8 +63,9 @@ Or download the prebuilt zip manually from the **[Releases](https://github.com/v
 - `clamshell mode server` / `clamshell mode user` - Switch between Server Mode and User Mode
 - `clamshell status` - Check if Clamshell is running and which mode it's in
 - `clamshell token` - Show your `admin_token` and `mcp_token`
+- `clamshell config-path` - Print the path to `config.toml`
 - `clamshell mcp` - Run the local MCP bridge over stdio
-- `clamshell install-task` - Set up a Windows Scheduled Task (`ClamshellDaemon`) so it starts automatically on login
+- `clamshell install-task` / `clamshell uninstall-task` - Install or remove the Windows Scheduled Task (`ClamshellDaemon`) that starts Clamshell on login
 
 ## Accessing Over Your Home Network / Tailscale (and MCP)
 

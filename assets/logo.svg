@@ -1,22 +1,6 @@
 <svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="256" y2="256" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#18181b"/>
-      <stop offset="100%" stop-color="#09090b"/>
-    </linearGradient>
-    <linearGradient id="lid" x1="56" y1="88" x2="200" y2="144" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="100%" stop-color="#d4d4d8"/>
-    </linearGradient>
-  </defs>
-  <!-- Dark Squircle -->
-  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)" stroke="#27272a" stroke-width="4"/>
-  <!-- Upper Shell (sleek closed lid) -->
-  <path d="M52 126C52 106.118 68.1178 90 88 90H168C187.882 90 204 106.118 204 126V130H52V126Z" fill="url(#lid)"/>
-  <!-- Lower Base Deck -->
-  <rect x="40" y="142" width="176" height="28" rx="14" fill="#27272a" stroke="#3f3f46" stroke-width="3"/>
-  <!-- Minimal Center Thumb Notch -->
-  <rect x="108" y="153" width="40" height="6" rx="3" fill="#52525b"/>
-  <!-- Crisp Emerald Power Indicator -->
-  <circle cx="186" cy="156" r="6" fill="#10b981"/>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="#09090b"/>
+  <rect x="60" y="96" width="136" height="24" rx="12" fill="#fafafa"/>
+  <rect x="44" y="132" width="168" height="18" rx="9" fill="#a1a1aa"/>
+  <circle cx="128" cy="174" r="7" fill="#10b981"/>
 </svg>
